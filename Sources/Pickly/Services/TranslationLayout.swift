@@ -15,6 +15,9 @@ enum TranslationFailure: LocalizedError {
 /// Each request contains whole lines, except when a single line exceeds the
 /// chunk limit. Only the original text determines where line breaks appear.
 struct TranslationLayout: Sendable {
+    static let appleBatchBytes = 3_200
+    static let deepLBatchBytes = 16_384
+
     private struct Part: Sendable {
         let before: String
         let text: String
@@ -27,14 +30,14 @@ struct TranslationLayout: Sendable {
     var count: Int { parts.count }
     var isComplete: Bool { completed == count }
 
-    init(_ source: String) {
+    init(_ source: String, maxPartBytes: Int = deepLBatchBytes) {
         var parts: [Part] = []
         var pending = ""
         for line in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let plain = Self.singleLine(line)
             var rest = plain[...]
             while !rest.isEmpty {
-                let piece = Self.nextPiece(rest)
+                let piece = Self.nextPiece(rest, maxBytes: maxPartBytes)
                 if piece.contains(where: \.isLetter) {
                     parts.append(Part(before: pending, text: String(piece)))
                     pending = ""
@@ -58,8 +61,19 @@ struct TranslationLayout: Sendable {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func nextPiece(_ line: Substring) -> Substring {
-        let prefix = line.prefix(900)
+    private static func nextPiece(_ line: Substring, maxBytes: Int) -> Substring {
+        var prefix = line.prefix(900)
+        if prefix.utf8.count > maxBytes {
+            // Walk whole graphemes. Keep an oversized first character intact so
+            // batch() can report the error instead of splitting it or stalling.
+            var end = prefix.startIndex
+            for index in prefix.indices {
+                let next = prefix.index(after: index)
+                if index != prefix.startIndex && prefix[..<next].utf8.count > maxBytes { break }
+                end = next
+            }
+            prefix = prefix[..<end]
+        }
         guard prefix.endIndex < line.endIndex else { return prefix }
         let tail = prefix.suffix(450)
         if let stop = tail.lastIndex(where: { "。！？.!?；;".contains($0) }) { return prefix[...stop] }
@@ -71,12 +85,15 @@ struct TranslationLayout: Sendable {
         parts.prefix(32).map(\.text).joined(separator: " ")
     }
 
-    func batch(maxItems: Int = 50, maxBytes: Int = 16_384) -> [String] {
+    func batch(maxItems: Int = 50, maxBytes: Int = deepLBatchBytes) throws -> [String] {
         var batch: [String] = []
         var remaining = maxBytes
         for part in parts.dropFirst(completed).prefix(maxItems) {
             let bytes = part.text.utf8.count
-            if !batch.isEmpty && bytes > remaining { break }
+            if bytes > remaining {
+                guard !batch.isEmpty else { throw TranslationFailure.segmentTooLarge }
+                break
+            }
             batch.append(part.text)
             remaining -= bytes
         }

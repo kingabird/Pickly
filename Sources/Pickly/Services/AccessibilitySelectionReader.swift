@@ -110,11 +110,14 @@ struct AccessibilitySelectionReader: AccessibilitySelectionReading {
     func selection(in element: AXUIElement, at pointer: CGPoint?) -> SelectedTextContext? {
         let plain = attributeValue(kAXSelectedTextAttribute, of: element) as? String
         let markers = markerRange(from: attributeValue(kAXSelectedTextMarkerRangeAttribute, of: element))
-        let range = axValue(from: attributeValue(kAXSelectedTextRangeAttribute, of: element))
         var text = plain
         if text?.isEmpty ?? true, let markers {
             text = Self.parameterizedValue(kAXStringForTextMarkerRangeParameterizedAttribute, markers, of: element) as? String
         }
+        // A pointer anchors the bar. Only ask the other process for a numeric
+        // range when text is missing or we still need to compute the bounds.
+        let range = pointer == nil || (text?.isEmpty ?? true)
+            ? axValue(from: attributeValue(kAXSelectedTextRangeAttribute, of: element)) : nil
         if text?.isEmpty ?? true, let range {
             var indices = CFRange()
             if AXValueGetValue(range, .cfRange, &indices), indices.location >= 0, indices.length > 0 {

@@ -17,8 +17,9 @@ final class SelectionMonitor: SelectionMonitoring {
     private let onDismiss: () -> Void
     var onEscape: (() -> Void)?
     var onPointerExit: (() -> Void)?
-    private var eventMonitors: [Any] = []
-    private(set) var hasStarted = false
+    private var gestureMonitor: Any?
+    private var movementMonitors: [Any] = []
+    var hasStarted: Bool { gestureMonitor != nil }
     private var trackedSelection: (anchor: CGPoint, bar: CGRect)?
     private var pendingDismissal: Task<Void, Never>?
     private(set) var pendingInspection: Task<Void, Never>?
@@ -49,7 +50,7 @@ final class SelectionMonitor: SelectionMonitoring {
 
     func start() {
         guard !hasStarted, reader.isTrusted() else { return }
-        let events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .mouseMoved, .keyDown]
+        let events: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .keyDown]
         guard let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] event in
             guard let self else { return }
             switch event.type {
@@ -57,7 +58,6 @@ final class SelectionMonitor: SelectionMonitoring {
             case .leftMouseUp:
                 self.mouseUp(at: self.eventLocation(event), clickCount: event.clickCount,
                              shift: event.modifierFlags.contains(.shift))
-            case .mouseMoved: self.observeMouse()
             case .keyDown:
                 if event.modifierFlags.contains(.command),
                    event.keyCode == kVK_ANSI_C || event.keyCode == kVK_ANSI_X {
@@ -67,14 +67,23 @@ final class SelectionMonitor: SelectionMonitoring {
             default: break
             }
         }) else { return }
-        hasStarted = true
-        eventMonitors.append(global)
+        gestureMonitor = global
+    }
+
+    // Idle Pickly doesn't need a callback for every mouse move across the desktop.
+    private func trackPointer() {
+        guard hasStarted, movementMonitors.isEmpty else { return }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
+            self?.observeMouse()
+        }) {
+            movementMonitors.append(global)
+        }
         // Global monitors don't receive events inside our own panel.
         if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
             self?.observeMouse()
             return event
         }) {
-            eventMonitors.append(local)
+            movementMonitors.append(local)
         }
     }
 
@@ -96,10 +105,8 @@ final class SelectionMonitor: SelectionMonitoring {
     }
 
     func stop() {
-        guard hasStarted else { return }
-        hasStarted = false
-        eventMonitors.forEach(NSEvent.removeMonitor)
-        eventMonitors.removeAll()
+        if let gestureMonitor { NSEvent.removeMonitor(gestureMonitor) }
+        gestureMonitor = nil
         interrupt()
     }
 
@@ -120,6 +127,8 @@ final class SelectionMonitor: SelectionMonitoring {
         pendingInspection?.cancel()
         pendingInspection = nil
         cancelPendingDismissal()
+        movementMonitors.forEach(NSEvent.removeMonitor)
+        movementMonitors.removeAll()
         trackedSelection = nil
         sourcePID = nil
     }
@@ -162,6 +171,14 @@ final class SelectionMonitor: SelectionMonitoring {
         let sublime = app?.bundleIdentifier == SublimeSelectionReader.bundleID
         let released = ContinuousClock.now
         pendingInspection = Task { [weak self] in
+            // A revoked permission or lost focus can end this read between retries.
+            // A cancelled task no longer owns the current gesture.
+            defer {
+                if !Task.isCancelled {
+                    self?.pendingInspection = nil
+                    if self?.trackedSelection == nil { self?.sourcePID = nil }
+                }
+            }
             // Give fast editors a frame to publish the selection. Keep the later
             // opportunities for slow web views, without adding AX time to each wait.
             let attempts: [Int] = sublime ? [32] : [18, 60, 140, 280, 500]
@@ -204,6 +221,7 @@ final class SelectionMonitor: SelectionMonitoring {
         guard let frame else { return }
         sourcePID = frontmostApp()?.processIdentifier
         trackedSelection = (context.anchorPoint, frame)
+        trackPointer()
         observeMouse()
     }
 

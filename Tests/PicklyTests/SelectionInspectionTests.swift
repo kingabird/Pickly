@@ -118,6 +118,7 @@ struct SelectionInspectionTests {
         monitor.mouseUp(at: .zero, clickCount: 2, shift: false)
         await monitor.pendingInspection?.value
         #expect(reader.count == 1)
+        #expect(monitor.pendingInspection == nil)
     }
 
     @Test func blockedControlIsNeverRetried() async {

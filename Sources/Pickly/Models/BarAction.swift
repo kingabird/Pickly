@@ -112,24 +112,30 @@ final class BarSettings: ObservableObject {
            let current = order.compactMap(\.search).first(where: { $0.id == id }) {
             defaultSearch = current
         }
-        refreshInstalledChats()
     }
 
+    // PicklyController refreshes installed apps on startup and activation.
     func refreshInstalledChats(isInstalled: (ChatDestination) -> Bool = { $0.applicationURL != nil }) {
         let available = Set(ChatDestination.allCases.filter(isInstalled))
         if available != installedChats { installedChats = available }
     }
 
-    func visibleActions(hasLink: Bool, canPaste: Bool) -> [BarAction] {
-        order.filter { action in
-            guard !hidden.contains(action) else { return false }
-            switch action {
-            case .openLink: return hasLink
-            case .paste: return canPaste
-            case .chat(let destination): return installedChats.contains(destination)
-            default: return true
-            }
+    private func isAvailable(_ action: BarAction, hasLink: Bool, canPaste: Bool) -> Bool {
+        guard !hidden.contains(action) else { return false }
+        switch action {
+        case .openLink: return hasLink
+        case .paste: return canPaste
+        case .chat(let destination): return installedChats.contains(destination)
+        default: return true
         }
+    }
+
+    var hasAvailableActions: Bool {
+        order.contains { isAvailable($0, hasLink: true, canPaste: true) }
+    }
+
+    func visibleActions(hasLink: Bool, canPaste: Bool) -> [BarAction] {
+        order.filter { isAvailable($0, hasLink: hasLink, canPaste: canPaste) }
     }
 
     func move(from offsets: IndexSet, to destination: Int) {

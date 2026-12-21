@@ -204,7 +204,7 @@ extension TranslationJobTests {
         job.changeTarget(to: .japanese)
         #expect(job.output.isEmpty)
         await job.prepare(attempt: job.attempt) { _, _ in .installed }
-        #expect(job.layout?.batch() == ["请稍候。", "谢谢！"])
+        #expect(try job.layout?.batch() == ["请稍候。", "谢谢！"])
         #expect(job.source == translated)
     }
 }
@@ -226,5 +226,49 @@ extension TranslationJobTests {
             await job.prepare(attempt: 0) { _, _ in .installed }
             #expect(job.phase == .translating)
         }
+    }
+}
+
+extension TranslationJobTests {
+    @Test func offlineRetryResumesAfterTheLastCompleteBatch() async throws {
+        let job = try makeJob()
+        await job.prepare(attempt: 0) { _, _ in .installed }
+        do {
+            try await job.process(attempt: 0) { @Sendable texts in
+                if texts.first == "This is the first paragraph." { return ["第一段。"] }
+                throw URLError(.notConnectedToInternet)
+            }
+            Issue.record("Expected a network failure")
+        } catch { job.fail(error, attempt: 0) }
+        #expect(job.phase == .failed(TranslationJob.message(for: URLError(.notConnectedToInternet))))
+        #expect(job.output == "第一段。")
+        job.retry()
+        let id = job.attempt
+        await job.prepare(attempt: id) { _, _ in .installed }
+        try await job.process(attempt: id) { @Sendable texts in
+            #expect(texts == ["• A second paragraph."])
+            return ["第二段。"]
+        }
+        job.fail(URLError(.timedOut), attempt: id)
+        #expect(job.phase == .complete)
+        #expect(job.output == "第一段。\n\n第二段。")
+    }
+
+    @Test @available(macOS 26.0, *)
+    func missingPackAtSessionStartRequiresExplicitDownloadAgain() async throws {
+        let job = try makeJob()
+        await job.prepare(attempt: 0) { _, _ in .installed }
+        job.fail(TranslationError.notInstalled, attempt: 0)
+        #expect(job.phase == .download)
+        let id = job.attempt
+        #expect(id != 0)
+        job.download()
+        job.fail(TranslationError.alreadyCancelled, attempt: 0)
+        #expect(job.phase == .translating)
+        job.fail(TranslationError.alreadyCancelled, attempt: id)
+        #expect(job.phase == .cancelled)
+        job.retry()
+        await job.prepare(attempt: job.attempt) { _, _ in .supported }
+        #expect(job.phase == .download)
     }
 }

@@ -54,7 +54,7 @@ extension TranslationLayout {
     func translate(using transform: ([String]) async throws -> [String]) async throws -> String {
         var layout = self
         while !layout.isComplete {
-            let texts = layout.batch()
+            let texts = try layout.batch()
             try layout.append(try await transform(texts), expected: texts.count)
         }
         return layout.output
@@ -80,8 +80,32 @@ extension TranslationLayoutTests {
         try layout.append(["第一"], expected: 1)
         #expect(throws: TranslationFailure.self) { try layout.append(["第二", " "], expected: 2) }
         #expect(layout.output == "第一")
-        #expect(layout.batch() == ["Second", "Third"])
+        #expect(try layout.batch() == ["Second", "Third"])
         try layout.append(["第二", "第三"], expected: 2)
         #expect(layout.output == "第一\n第二\n第三")
+    }
+}
+
+extension TranslationLayoutTests {
+    @Test func emojiHeavyLinesStayWithinByteBudgetWithoutExtraBreaks() throws {
+        let input = String(repeating: "a👩🏽‍💻", count: 800) + "\r\n\r\n正文"
+        var layout = TranslationLayout(input, maxPartBytes: TranslationLayout.appleBatchBytes)
+        while !layout.isComplete {
+            let texts = try layout.batch(maxItems: 8, maxBytes: TranslationLayout.appleBatchBytes)
+            try #require(!texts.isEmpty)
+            #expect(texts.joined().utf8.count <= TranslationLayout.appleBatchBytes)
+            #expect(texts.joined().allSatisfy { "a👩🏽‍💻正文".contains($0) })
+            try layout.append(texts, expected: texts.count)
+        }
+        #expect(layout.output.utf8.elementsEqual(input.utf8))
+    }
+
+    @Test func oversizedSingleGraphemeNeverLeavesTheDevice() throws {
+        let input = "a" + String(repeating: "\u{0301}", count: 2000)
+        let layout = TranslationLayout(input, maxPartBytes: TranslationLayout.appleBatchBytes)
+        #expect(throws: TranslationFailure.segmentTooLarge) {
+            try layout.batch(maxBytes: TranslationLayout.appleBatchBytes)
+        }
+        #expect(layout.completed == 0)
     }
 }

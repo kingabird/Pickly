@@ -32,8 +32,8 @@ enum SublimeSelectionReader {
         // A cancelled copy can still finish within the normal selection window.
         // Don't make a new gesture wait through the full cleanup timeout.
         let deadline = ContinuousClock.now + selectionTimeout
-        while let state = pendingCopies[board.name] {
-            guard state == .waiting, ContinuousClock.now < deadline else { return false }
+        while ClipboardSnapshot.isBorrowed(board) {
+            guard pendingCopies[board.name] != .superseded, ContinuousClock.now < deadline else { return false }
             do { try await Task.sleep(for: .milliseconds(10)) } catch { return false }
         }
         return !Task.isCancelled
@@ -50,9 +50,12 @@ enum SublimeSelectionReader {
     }
 
     static func temporaryCopy(on board: NSPasteboard, perform: () -> Bool) async -> String? {
-        guard !Task.isCancelled, pendingCopies[board.name] == nil else { return nil }
+        guard !Task.isCancelled, ClipboardSnapshot.borrow(board) else { return nil }
         pendingCopies[board.name] = .waiting
-        defer { pendingCopies[board.name] = nil }
+        defer {
+            pendingCopies[board.name] = nil
+            ClipboardSnapshot.release(board)
+        }
         let original = board.changeCount
         guard let saved = ClipboardSnapshot.capture(board, allowTransientText: true),
               board.changeCount == original, perform() else { return nil }

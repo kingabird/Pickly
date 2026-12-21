@@ -68,7 +68,7 @@ final class PicklyController: ObservableObject {
 
     func allows(_ id: String?) -> Bool {
         guard !isPaused, let id, id != Bundle.main.bundleIdentifier else { return false }
-        return exclusions[id] == nil && !barSettings.visibleActions(hasLink: true, canPaste: true).isEmpty
+        return exclusions[id] == nil && barSettings.hasAvailableActions
     }
 
     func start() {
@@ -81,26 +81,36 @@ final class PicklyController: ObservableObject {
         }
         // A menu bar app may never become active when the user leaves System Settings.
         Timer.publish(every: 1, tolerance: 0.2, on: .main, in: .common).autoconnect()
-            .sink { [weak self] now in
-                self?.expirePause(now: now)
-                self?.refreshPermission()
-            }.store(in: &subscriptions)
+            .sink { [weak self] now in self?.checkStatus(now: now) }
+            .store(in: &subscriptions)
+    }
+
+    func checkStatus(now: Date) {
+        refreshPermission()
+        expirePause(now: now)
+        // Approval can change in System Settings without another app activation.
+        if loginStatus == .requiresApproval { refreshLoginStatus() }
     }
 
     func refresh() {
-        expirePause()
         refreshPermission()
+        expirePause()
         let front = NSWorkspace.shared.frontmostApplication
         monitor.applicationChanged(to: front?.processIdentifier)
         if let front, front.bundleIdentifier != Bundle.main.bundleIdentifier {
             if !allows(front.bundleIdentifier) { monitor.interrupt() }
         }
+        refreshLoginStatus()
+        barSettings.refreshInstalledChats()
+    }
+
+    private func refreshLoginStatus() {
+        guard !updatingLogin else { return }
         let status = loginItem.status
         if status != loginStatus {
             loginStatus = status
             loginError = nil
         }
-        barSettings.refreshInstalledChats()
     }
 
     func refreshPermission() {

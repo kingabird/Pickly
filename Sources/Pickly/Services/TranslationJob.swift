@@ -115,7 +115,7 @@ final class TranslationJob: ObservableObject {
                     original = source
                 }
                 try check(id)
-                let parsed = await Self.parse(original)
+                let parsed = await Self.parse(original, maxPartBytes: batchBytes)
                 try check(id)
                 self.context = nil
                 source = original
@@ -178,7 +178,13 @@ final class TranslationJob: ObservableObject {
         } catch { fail(error, attempt: id) }
     }
 
-    private nonisolated static func parse(_ text: String) async -> TranslationLayout { TranslationLayout(text) }
+    private var batchBytes: Int {
+        options.engine == .apple ? TranslationLayout.appleBatchBytes : TranslationLayout.deepLBatchBytes
+    }
+
+    private nonisolated static func parse(_ text: String, maxPartBytes: Int) async -> TranslationLayout {
+        TranslationLayout(text, maxPartBytes: maxPartBytes)
+    }
 
     nonisolated func process(attempt id: Int, using translate: ([String]) async throws -> [String]) async throws {
         while let texts = try await nextBatch(attempt: id) {
@@ -194,9 +200,8 @@ final class TranslationJob: ObservableObject {
             phase = .complete
             return nil
         }
-        let apple = options.engine == .apple
-        return layout.batch(maxItems: apple ? (layout.completed == 0 ? 1 : 8) : 50,
-                            maxBytes: apple ? 3200 : 16_384)
+        let items = options.engine == .apple ? (layout.completed == 0 ? 1 : 8) : 50
+        return try layout.batch(maxItems: items, maxBytes: batchBytes)
     }
 
     private func accept(_ result: [String], expected: Int, attempt id: Int) throws {
@@ -211,10 +216,23 @@ final class TranslationJob: ObservableObject {
     }
 
     func fail(_ error: Error, attempt id: Int) {
-        guard id == attempt else { return }
+        guard id == attempt, phase == .preparing || phase == .translating else { return }
         if error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled {
             cancel()
             return
+        }
+        if #available(macOS 26.0, *) {
+            if case TranslationError.alreadyCancelled = error {
+                cancel()
+                return
+            }
+            if case TranslationError.notInstalled = error, appleSource != nil {
+                // The pack may have been removed after the availability check.
+                // Require a fresh user action and invalidate the old session.
+                phase = .download
+                attempt += 1
+                return
+            }
         }
         phase = .failed(Self.message(for: error))
     }

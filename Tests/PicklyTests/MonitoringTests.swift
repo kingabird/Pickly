@@ -190,13 +190,13 @@ struct MonitoringTests {
         let monitor = SelectionMonitor(reader: reader, mouseLocation: { .zero }, frontmostApp: { nil },
             onSelection: { shown.append($0.anchorPoint); return .zero }, onDismiss: {})
         defer { monitor.interrupt() }
-        for offset in 1...10 {
+        for offset in 1...250 {
             monitor.mouseDown(at: .zero)
             monitor.mouseUp(at: CGPoint(x: offset * 10, y: 0), clickCount: 1, shift: false)
         }
         await monitor.pendingInspection?.value
         #expect(reader.reads == 1)
-        #expect(shown == [CGPoint(x: 100, y: 0)])
+        #expect(shown == [CGPoint(x: 2500, y: 0)])
     }
 }
 

@@ -2,6 +2,14 @@ import AppKit
 
 @MainActor
 enum ClipboardSnapshot {
+    // A temporary paste or copy spans multiple turns of the main run loop.
+    // Never save another operation's temporary content as the user's clipboard.
+    private static var borrowed: Set<NSPasteboard.Name> = []
+
+    static func isBorrowed(_ board: NSPasteboard) -> Bool { borrowed.contains(board.name) }
+    static func borrow(_ board: NSPasteboard) -> Bool { borrowed.insert(board.name).inserted }
+    static func release(_ board: NSPasteboard) { borrowed.remove(board.name) }
+
     @discardableResult
     static func restore(_ saved: [NSPasteboardItem], to board: NSPasteboard, ifUnchangedSince count: Int) -> Bool {
         guard board.changeCount == count else { return false }

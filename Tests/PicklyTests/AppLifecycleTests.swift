@@ -111,3 +111,38 @@ struct AppLifecycleTests {
         #expect(app.loginRequested && app.loginError == nil)
     }
 }
+
+extension AppLifecycleTests {
+    @Test(arguments: [SMAppService.Status.enabled, .notRegistered])
+    func pendingLoginDecisionRefreshesWithoutReactivation(_ decision: SMAppService.Status) async {
+        let item = TestLoginItem()
+        let app = PicklyController(reader: TestPermission(), loginItem: item, monitor: TestMonitor())
+        await app.setLoginEnabled(true)
+        item.status = decision
+        app.checkStatus(now: Date())
+        #expect(app.loginStatus == decision)
+        #expect(app.loginRequested == (decision == .enabled))
+        #expect(item.registrations == 1 && item.removals == 0)
+    }
+
+    @Test func expiringPersistedPauseRechecksPermissionBeforeRestarting() throws {
+        let suite = "PicklyTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let reader = TestPermission()
+        let monitor = TestMonitor()
+        reader.trusted = true
+        let deadline = Date().addingTimeInterval(300)
+        defaults.set(deadline, forKey: "pauseUntil")
+        let app = PicklyController(defaults: defaults, reader: reader, loginItem: TestLoginItem(), monitor: monitor)
+        app.checkStatus(now: Date())
+        #expect(app.isPaused && app.accessibilityGranted)
+        reader.trusted = false
+        app.checkStatus(now: deadline.addingTimeInterval(1))
+        #expect(!app.isPaused && !app.accessibilityGranted)
+        #expect(monitor.starts == 0 && defaults.object(forKey: "pauseUntil") == nil)
+        reader.trusted = true
+        app.checkStatus(now: deadline.addingTimeInterval(2))
+        #expect(monitor.starts == 1 && monitor.hasStarted)
+    }
+}

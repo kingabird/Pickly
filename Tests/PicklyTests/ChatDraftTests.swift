@@ -112,3 +112,42 @@ struct ChatDraftTests {
         #expect(board.changeCount == count)
     }
 }
+
+extension ChatDraftTests {
+    @Test func appendingRequiresAnUnselectedVerifiedEnd() {
+        let draft = "Hi🙂\n草稿"
+        func accepts(_ location: Int, length: Int = 0, count: Int? = nil) -> Bool {
+            ChatDraft.isAtEnd(CFRange(location: location, length: length), of: draft, characterCount: count)
+        }
+        #expect(accepts(7))
+        #expect(!accepts(6))
+        #expect(!accepts(6, count: 7))
+        #expect(!accepts(7, length: 1))
+        #expect(!accepts(-1))
+        #expect(!accepts(3, count: 3))
+        #expect(accepts(6, count: 6))
+        #expect(ChatDraft.isAtEnd(CFRange(location: 0, length: 0), of: "", characterCount: nil))
+    }
+
+    @Test func sublimeCannotBorrowAnInFlightDraftPaste() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("original", forType: .string)
+        var competing: Task<Void, Never>?
+        let result = await ChatDraft.paste("private", on: board, perform: {
+            competing = Task { @MainActor in
+                let text = await SublimeSelectionReader.temporaryCopy(on: board) {
+                    Issue.record("Must not replace the in-flight paste")
+                    return false
+                }
+                #expect(text == nil)
+                #expect(await SublimeSelectionReader.waitForPreviousCopy(on: board))
+                #expect(board.string(forType: .string) == "original")
+            }
+            return true
+        }, didInsert: { board.string(forType: .string) == "private" })
+        await competing?.value
+        #expect(result)
+        #expect(!ClipboardSnapshot.isBorrowed(board))
+    }
+}

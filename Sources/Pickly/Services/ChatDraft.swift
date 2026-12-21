@@ -134,30 +134,48 @@ enum ChatDraft {
               AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) == .success
         else { return false }
         try? await Task.sleep(for: .milliseconds(40))
-        guard focused(), draft(in: field) == before,
-              let raw = attribute(field, kAXSelectedTextRangeAttribute), CFGetTypeID(raw) == AXValueGetTypeID()
-        else { return false }
-        var current = CFRange()
-        guard AXValueGetValue(unsafeDowncast(raw, to: AXValue.self), .cfRange, &current) else { return false }
-        if current.location != end.location || current.length != 0 {
-            // Rich editors can count paragraph breaks in AXValue but not in their selection offsets.
-            guard focused(), ApplicationShortcut.command(kVK_DownArrow, to: app) else { return false }
+        func caret() -> CFRange? {
+            guard focused(), let current = draft(in: field), current.utf16.elementsEqual(before.utf16),
+                  let raw = attribute(field, kAXSelectedTextRangeAttribute),
+                  CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+            var selection = CFRange()
+            guard AXValueGetValue(unsafeDowncast(raw, to: AXValue.self), .cfRange, &selection),
+                  selection.length == 0, selection.location >= 0 else { return nil }
+            return selection
+        }
+        guard let initial = caret() else { return false }
+        if initial.location != end.location {
+            // Some rich editors omit paragraph breaks from their AX offsets.
+            guard before.contains(where: \.isNewline), focused(),
+                  ApplicationShortcut.command(kVK_DownArrow, to: app) else { return false }
             try? await Task.sleep(for: .milliseconds(70))
         }
-        guard focused(), draft(in: field) == before else { return false }
+        func readyToPaste() -> Bool {
+            guard let current = caret() else { return false }
+            return isAtEnd(current, of: before,
+                           characterCount: attribute(field, kAXNumberOfCharactersAttribute) as? Int)
+        }
+        guard readyToPaste() else { return false }
         let content = addition(text, after: before)
         return await paste(destination.pasteText(content), on: .general, perform: {
             let count = NSPasteboard.general.changeCount
-            guard focused(), draft(in: field) == before,
-                  let selection = attribute(field, kAXSelectedTextRangeAttribute),
-                  CFGetTypeID(selection) == AXValueGetTypeID(),
-                  AXValueGetValue(unsafeDowncast(selection, to: AXValue.self), .cfRange, &current),
-                  current.length == 0 else { return false }
-            return NSPasteboard.general.changeCount == count && ApplicationShortcut.command(kVK_ANSI_V, to: app)
+            guard readyToPaste(), NSPasteboard.general.changeCount == count else { return false }
+            return ApplicationShortcut.command(kVK_ANSI_V, to: app)
         }, didInsert: {
             guard focused(), let after = draft(in: field), after != before else { return false }
             return matchesDraft(after, expected: before + content)
         })
+    }
+
+    static func isAtEnd(_ selection: CFRange, of draft: String, characterCount: @autoclosure () -> Int?) -> Bool {
+        guard selection.length == 0, selection.location >= 0 else { return false }
+        let length = draft.utf16.count
+        if selection.location == length { return true }
+        // Accept a shorter offset only when the editor independently reports it
+        // as the end, and the difference can be explained by paragraph breaks.
+        guard selection.location < length, selection.location == characterCount() else { return false }
+        let breaks = draft.utf16.count(where: { $0 == 10 || $0 == 13 })
+        return length - selection.location <= breaks
     }
 
     static func matchesDraft(_ actual: String, expected: String) -> Bool {
@@ -172,8 +190,10 @@ enum ChatDraft {
 
     static func paste(_ text: String, on board: NSPasteboard,
                       perform: () -> Bool, didInsert: () -> Bool) async -> Bool {
+        guard !Task.isCancelled, ClipboardSnapshot.borrow(board) else { return false }
+        defer { ClipboardSnapshot.release(board) }
         let original = board.changeCount
-        guard !Task.isCancelled, let snapshot = ClipboardSnapshot.capture(board),
+        guard let snapshot = ClipboardSnapshot.capture(board),
               board.changeCount == original else { return false }
         let item = NSPasteboardItem()
         guard item.setString(text, forType: .string),

@@ -41,7 +41,8 @@ struct PasteTarget: Sendable {
     }
 
     @MainActor func paste() -> Bool {
-        guard AccessibilitySelectionReader.canRead, app.isActive, Self.focusedField(in: app) == field else { return false }
+        guard !ClipboardSnapshot.isBorrowed(.general), AccessibilitySelectionReader.canRead,
+              app.isActive, Self.focusedField(in: app) == field else { return false }
         if let range, Self.editableRange(in: field, matching: context) != range { return false }
         return ApplicationShortcut.command(kVK_ANSI_V, to: app)
     }

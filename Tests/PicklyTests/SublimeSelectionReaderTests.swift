@@ -279,3 +279,27 @@ struct SublimeSelectionReaderTests {
         #expect(ClipboardSnapshot.capture(board, allowTransientText: true) == nil)
     }
 }
+
+extension SublimeSelectionReaderTests {
+    @Test func draftCannotBorrowAnInFlightSublimeCopy() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("original", forType: .string)
+        var competing: Task<Void, Never>?
+        let result = await SublimeSelectionReader.temporaryCopy(on: board) {
+            competing = Task { @MainActor in
+                let pasted = await ChatDraft.paste("draft", on: board, perform: {
+                    Issue.record("Must not paste while waiting for Sublime")
+                    return false
+                }, didInsert: { false })
+                #expect(!pasted)
+                _ = Self.publishSelection(on: board)
+            }
+            return true
+        }
+        await competing?.value
+        #expect(result == "Selected")
+        #expect(board.string(forType: .string) == "original")
+        #expect(!ClipboardSnapshot.isBorrowed(board))
+    }
+}
