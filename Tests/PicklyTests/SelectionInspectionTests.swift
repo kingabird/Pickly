@@ -10,7 +10,10 @@ private final class DelayedSelectionReader: AccessibilitySelectionReading {
     var blocked = false
     var emptyReads = 1
     var onRead: (@MainActor () -> Void)?
+    var targetAllowed = true
     func isTrusted() -> Bool { trusted }
+    var controlAccess: ControlAccess { trusted ? (targetAllowed ? .full : .limited) : .denied }
+    func canControl(_ bundleID: String?) -> Bool { trusted && targetAllowed }
     func secureInputEnabled() -> Bool { secure }
     func requestTrust() {}
 
@@ -261,5 +264,37 @@ struct SelectionInspectionTests {
         #expect(dismissals == 1)
         monitor.keyDown(keyCode: 53)
         #expect(dismissals == 2)
+    }
+}
+
+extension SelectionInspectionTests {
+    @Test func limitedAccessIsCheckedForEveryGestureAndAgainAfterReading() async {
+        let reader = DelayedSelectionReader()
+        reader.emptyReads = 0
+        reader.targetAllowed = false
+        var shown = 0
+        let source = NSRunningApplication.current
+        let monitor = SelectionMonitor(reader: reader, frontmostApp: { source },
+            onSelection: { _ in shown += 1; return nil }, onDismiss: {})
+        defer { monitor.interrupt() }
+        func select() async {
+            monitor.mouseDown(at: .zero)
+            monitor.mouseUp(at: .zero, clickCount: 2, shift: false)
+            await monitor.pendingInspection?.value
+        }
+
+        await select()
+        #expect(reader.count == 0)
+        #expect(shown == 0)
+        reader.targetAllowed = true
+        reader.onRead = { [weak reader] in reader?.targetAllowed = false }
+        await select()
+        #expect(reader.count == 1)
+        #expect(shown == 0)
+        reader.onRead = nil
+        reader.targetAllowed = true
+        await select()
+        #expect(reader.count == 2)
+        #expect(shown == 1)
     }
 }

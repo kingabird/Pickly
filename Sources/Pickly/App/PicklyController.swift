@@ -18,7 +18,8 @@ struct MainLoginItem: LoginItemManaging {
 @MainActor
 final class PicklyController: ObservableObject {
     @Published var settingsPage: SettingsPage = .general
-    @Published private(set) var accessibilityGranted = false
+    @Published private(set) var controlAccess: ControlAccess = .denied
+    var accessibilityGranted: Bool { controlAccess.canMonitor }
     @Published private(set) var pauseUntil: Date?
     @Published private(set) var exclusions: [String: String]
     @Published private(set) var loginStatus: SMAppService.Status
@@ -61,7 +62,7 @@ final class PicklyController: ObservableObject {
 
     var isPaused: Bool { pauseUntil != nil }
     var pauseDescription: String {
-        guard let pauseUntil else { return accessibilityGranted ? "划词已启用" : "等待辅助功能授权" }
+        guard let pauseUntil else { return accessibilityGranted ? "划词已启用" : "等待划词授权" }
         if pauseUntil == .distantFuture { return "划词已暂停" }
         return "暂停至 " + pauseUntil.formatted(date: .omitted, time: .shortened)
     }
@@ -114,30 +115,32 @@ final class PicklyController: ObservableObject {
     }
 
     func refreshPermission() {
-        let granted = reader.isTrusted()
-        guard granted != accessibilityGranted else {
-            if granted && !isPaused && !monitor.hasStarted { monitor.start() }
-            return
+        let scope = reader.controlAccess
+        if scope != controlAccess {
+            if controlAccess == .full && scope == .limited {
+                monitor.interrupt()
+                overlay.cancelActions()
+            }
+            controlAccess = scope
         }
-        accessibilityGranted = granted
         updateMonitoring()
     }
 
     private func updateMonitoring() {
         if accessibilityGranted && !isPaused {
-            monitor.start()
-        } else {
+            if !monitor.hasStarted { monitor.start() }
+        } else if monitor.hasStarted {
             monitor.stop()
             overlay.cancelActions()
         }
     }
 
-    func requestAccessibilityPermission() {
-        reader.requestTrust()
-        refreshPermission()
-        if !accessibilityGranted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+    func openPermissionSettings(using settings: ControlSettings = .current,
+                                open: () -> Void = { ControlSettings.open() }) {
+        // On 27.3 the user adds Pickly and chooses the apps in System Settings.
+        // Don't request unrestricted access just to navigate to the pane.
+        if settings == .accessibility && !reader.isTrusted() { reader.requestTrust() }
+        open()
     }
 
     func pause(until date: Date) {

@@ -14,12 +14,12 @@ enum SublimeSelectionReader {
     static func selection(in app: NSRunningApplication, at pointer: CGPoint?) async -> SelectedTextContext? {
         guard app.bundleIdentifier == bundleID, await waitForPreviousCopy(on: .general),
               UserDefaults.standard.object(forKey: preferenceKey) as? Bool != false,
-              app.isActive, AccessibilitySelectionReader.canRead,
+              app.isActive, AccessibilitySelectionReader.canRead(in: app),
               let copy = await SelectionProbe.shared.copyMenuItem(in: app),
               UserDefaults.standard.object(forKey: preferenceKey) as? Bool != false,
-              !Task.isCancelled, app.isActive, AccessibilitySelectionReader.canRead else { return nil }
+              !Task.isCancelled, app.isActive, AccessibilitySelectionReader.canRead(in: app) else { return nil }
         let text = await temporaryCopy(on: .general) {
-            guard app.isActive, AccessibilitySelectionReader.canRead, !Task.isCancelled else { return false }
+            guard app.isActive, AccessibilitySelectionReader.canRead(in: app), !Task.isCancelled else { return false }
             return AXUIElementPerformAction(copy, kAXPressAction as CFString) == .success
         }
         guard let text, app.isActive else { return nil }
@@ -102,7 +102,7 @@ extension SelectionProbe {
             attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
 
-        guard !Task.isCancelled, source.isActive, AccessibilitySelectionReader.canRead else { return nil }
+        guard !Task.isCancelled, source.isActive, AccessibilitySelectionReader.canRead(in: source) else { return nil }
         let app = AXUIElementCreateApplication(source.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.2)
         guard let focus = attribute(app, kAXFocusedUIElementAttribute),

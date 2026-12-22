@@ -116,6 +116,9 @@ struct SettingsCenter: View {
             Section("读取选文") {
                 Text("只在鼠标划词后读取选区，不保存选文历史。暂停时、排除的应用和系统标记的密码框中不会读取选文。")
                 Text("键盘事件仅用于收起操作条和保护手动复制，不记录输入内容。")
+                if ControlSettings.current == .appProtection {
+                    Text("macOS 会在 Pickly 控制其他应用时显示活动提示。关闭「实时活动」不影响划词权限，菜单栏仍会显示活动。")
+                }
             }
             Section("文字去向") {
                 Label("点击搜索会把选文交给所选网站，搜索词和网址可能留在浏览器历史中。", systemImage: "magnifyingglass")
@@ -144,14 +147,21 @@ struct PermissionRow: View {
     @ObservedObject var controller: PicklyController
 
     var body: some View {
-        HStack {
-            Label(controller.accessibilityGranted ? "辅助功能已授权" : "需要辅助功能权限",
-                  systemImage: controller.accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.circle")
-                .foregroundStyle(controller.accessibilityGranted ? Color.green : .orange)
-            Spacer()
-            if !controller.accessibilityGranted {
-                Button("去授权…") { controller.requestAccessibilityPermission() }
+        let scope = controller.controlAccess
+        let settings = ControlSettings.current
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Label(settings.title(for: scope), systemImage: scope == .denied
+                      ? "exclamationmark.circle" : "checkmark.circle.fill")
+                    .foregroundStyle(scope == .denied ? Color.orange : Color.green)
+                Spacer()
+                Button("打开权限设置…") { controller.openPermissionSettings() }
+                    .fixedSize()
+                    .help("打开「\(settings.pane)」")
             }
+            Text(settings.guidance(for: scope))
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

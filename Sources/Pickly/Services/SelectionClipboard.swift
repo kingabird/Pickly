@@ -18,7 +18,7 @@ enum SelectionClipboard {
 
 extension SelectionProbe {
     func pasteTarget(for context: SelectedTextContext, in app: NSRunningApplication) -> PasteTarget? {
-        guard !Task.isCancelled, app.isActive, AccessibilitySelectionReader.canRead else { return nil }
+        guard !Task.isCancelled, app.isActive, AccessibilitySelectionReader.canRead(in: app) else { return nil }
         return PasteTarget.capture(for: context, in: app)
     }
 }
@@ -41,7 +41,7 @@ struct PasteTarget: Sendable {
     }
 
     @MainActor func paste() -> Bool {
-        guard !ClipboardSnapshot.isBorrowed(.general), AccessibilitySelectionReader.canRead,
+        guard !ClipboardSnapshot.isBorrowed(.general), AccessibilitySelectionReader.canRead(in: app),
               app.isActive, Self.focusedField(in: app) == field else { return false }
         if let range, Self.editableRange(in: field, matching: context) != range { return false }
         return ApplicationShortcut.command(kVK_ANSI_V, to: app)

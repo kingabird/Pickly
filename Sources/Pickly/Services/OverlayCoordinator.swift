@@ -24,7 +24,7 @@ final class OverlayCoordinator {
         let link = WebLink.url(for: context.text)
         let pasteTarget = settings.hidden.contains(.paste) ? nil
             : await SelectionProbe.shared.pasteTarget(for: context, in: source)
-        guard !Task.isCancelled, source.isActive, AccessibilitySelectionReader.canRead else { return nil }
+        guard !Task.isCancelled, source.isActive, AccessibilitySelectionReader.canRead(in: source) else { return nil }
         let actions = settings.visibleActions(hasLink: link != nil, canPaste: pasteTarget != nil)
         guard !actions.isEmpty else {
             hide()
@@ -35,7 +35,7 @@ final class OverlayCoordinator {
         let bar = ActionBarView(actions: actions, iconSize: settings.iconSize, defaultSearch: settings.defaultSearch,
                                 availableSize: screen.insetBy(dx: 8, dy: 8).size) { [weak self] action in
             guard let self else { return }
-            guard AccessibilitySelectionReader.canRead, source.isActive else {
+            guard AccessibilitySelectionReader.canRead(in: source), source.isActive else {
                 self.hide()
                 return
             }

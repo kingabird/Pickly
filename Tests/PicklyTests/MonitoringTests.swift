@@ -6,6 +6,8 @@ private final class PrivacyReader: AccessibilitySelectionReading {
     var trusted = true
     var reads = 0
     func isTrusted() -> Bool { trusted }
+    var controlAccess: ControlAccess { trusted ? .full : .denied }
+    func canControl(_ bundleID: String?) -> Bool { trusted }
     func secureInputEnabled() -> Bool { false }
     func requestTrust() {}
     @MainActor func currentSelection(at pointer: CGPoint?) async -> SelectionReadResult {

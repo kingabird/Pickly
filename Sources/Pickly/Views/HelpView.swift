@@ -36,7 +36,18 @@ struct HelpView: View {
             }
             Section("常见问题") {
                 DisclosureGroup("划词后没有出现操作条？") {
-                    Text("键盘选中不会触发。请在「通用」检查辅助功能权限和暂停状态，再检查「排除应用」和「操作条」开关。密码框、扫描图片和部分应用无法读取选区。")
+                    Text("键盘选中不会触发。请在「通用」点「打开权限设置」，确认「\(ControlSettings.current.pane)」允许 Pickly 访问当前应用。再检查暂停状态、「排除应用」和「操作条」。密码框、扫描图片和部分应用无法读取选区。")
+                }
+                if ControlSettings.current == .appProtection {
+                    DisclosureGroup("如何把 Pickly 添加到授权列表？") {
+                        Text("在「通用」点「打开权限设置…」，再点列表左下角的「+」，选择 Pickly。若菜单里没有 Pickly，点「选取 App…」，从「应用程序」中选择 Pickly。")
+                    }
+                    DisclosureGroup("设置了「事先询问」后如何划词？") {
+                        Text("先切换到目标应用，再从 Pickly 菜单选择「请求访问」。按系统提示允许后重新划词。若没有提示，请在「通用」打开权限设置，核对允许的应用。")
+                    }
+                    DisclosureGroup("如何只允许部分应用？") {
+                        Text("在「系统与 App 保护覆盖」中点 Pickly 旁的 ⓘ，检查应用列表。已授权整台 Mac 时，先移除访问权限，再点「+」添加 Pickly 并选择应用。加入草稿需要同时允许来源应用和聊天应用。")
+                    }
                 }
                 DisclosureGroup("为什么没有粘贴，或无法加入草稿？") {
                     Text("粘贴只在可编辑选区出现。点击聊天图标追加到当前草稿，按住 ⌥ 点击新建对话。分屏时请先点一下目标输入框。两种方式都不会发送消息。")
@@ -48,7 +59,7 @@ struct HelpView: View {
                     Text("在「通用」开启兼容模式后，Pickly 会临时复制选文，再恢复剪贴板。内容受保护或无法备份时会跳过。复制延迟超过约 2 秒或写入来源不明时，可能无法恢复。")
                 }
                 DisclosureGroup("如何卸载？") {
-                    Text("如有 DeepL 密钥，先在「翻译」中删除。关闭登录时启动，退出 Pickly，将应用移到废纸篓，再从系统辅助功能列表移除。")
+                    Text("如有 DeepL 密钥，先在「翻译」中删除。关闭登录时启动，退出 Pickly，将应用移到废纸篓，再从「\(ControlSettings.current.pane)」移除 Pickly。")
                 }
             }
             Section {

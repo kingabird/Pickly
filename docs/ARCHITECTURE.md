@@ -6,7 +6,7 @@ Pickly 是一个 SwiftPM 可执行程序，使用 SwiftUI、AppKit 和 macOS 辅
 
 ## 本机编译与测试
 
-从仓库根目录运行。选择带有 Swift 6 和 macOS 15 或更新 SDK 的 Xcode。检查当前工具链后再编译。
+从仓库根目录运行。选择带有 Swift 6 和 macOS 27.3 或更新 SDK 的 Xcode。检查当前工具链后再编译。
 
 ```bash
 xcode-select -p
@@ -56,7 +56,7 @@ Swift 包、模块、可执行文件和应用目录使用 Pickly。为沿用原�
 
 源码位于 [Sources/Pickly](../Sources/Pickly/)。界面和浮窗操作在主线程处理，可能等待其他应用响应的选区查询由独立的 `SelectionProbe` actor 串行执行。
 
-1. **启动和权限**　`App/PicklyApp.swift` 创建菜单栏和设置等场景。`PicklyController` 处理权限、暂停、排除应用和登录启动，在应用切换、唤醒及定时检查时刷新状态。
+1. **启动和权限**　`App/PicklyApp.swift` 创建菜单栏和设置等场景。`PicklyController` 处理权限、暂停、排除应用和登录启动，在应用切换、唤醒及定时检查时刷新状态。macOS 27.3 起，`ControlPermission` 用 `kAXTrustedCheckTargetAllApplications` 区分完整和部分授权。状态只用于界面和监听开关，实际操作按目标应用标识重新检查。仅用户点击菜单请求时才对单个目标设置提示选项。
 2. **鼠标手势**　`Services/SelectionMonitor.swift` 配对鼠标按下与松开，识别拖选、双击和 Shift 点击。新手势取消旧检查，读取前后校验活动应用。键盘事件用于取消和关闭，不会创建新选区任务。
 3. **读取选文**　`AccessibilitySelectionReader` 尝试鼠标所在控件和焦点控件。`SelectionParagraphs` 仅按可核对的段落边界补换行。必须区分读取成功、无选文和禁止访问。禁止访问时不能转入剪贴板兼容路径。
 4. **特殊编辑器**　符合条件的 Sublime Text 选择由 `SublimeSelectionReader` 临时复制。`ClipboardSnapshot` 负责备份和恢复。等待选文与恢复剪贴板使用不同的时限，旧操作即使不再弹条也可能仍在恢复。

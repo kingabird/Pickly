@@ -5,13 +5,20 @@ import Carbon.HIToolbox
 @MainActor
 enum ChatDraft {
     static func add(_ context: SelectedTextContext, to destination: ChatDestination, newChat: Bool) async {
-        let source = NSWorkspace.shared.frontmostApplication
+        guard let source = NSWorkspace.shared.frontmostApplication else { return }
         let text = await context.paragraphs?.restore(context.sourceText) ?? context.sourceText
-        guard !Task.isCancelled, AccessibilitySelectionReader.canRead, source == NSWorkspace.shared.frontmostApplication else { return }
+        guard !Task.isCancelled, source == NSWorkspace.shared.frontmostApplication,
+              AccessibilitySelectionReader.canRead(in: source) else { return }
         guard let url = destination.applicationURL,
               let app = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init()),
               app.bundleURL == url, let id = app.bundleIdentifier, destination.bundleIDs.contains(id) else {
             offerCopy(text, message: "无法打开 \(destination.rawValue)")
+            return
+        }
+        guard !Task.isCancelled else { return }
+        guard ControlPermission.canControl(id) else {
+            offerCopy(text, message: "请在「\(ControlSettings.current.pane)」中允许 Pickly 控制 \(destination.rawValue)",
+                      showSettings: true)
             return
         }
         let result = await fill(text, in: app, for: destination, newChat: newChat)
@@ -33,7 +40,7 @@ enum ChatDraft {
         var previous: ComposerSnapshot?
         for delay in [50, 100, 200, 350, 500, 800, 1200] {
             do { try await Task.sleep(for: .milliseconds(delay)) } catch { return .unconfirmed }
-            guard AccessibilitySelectionReader.canRead else { return .unconfirmed }
+            guard AccessibilitySelectionReader.canRead(in: app) else { return .unconfirmed }
             guard app.isActive else {
                 if activated { return .unconfirmed }
                 continue
@@ -123,7 +130,7 @@ enum ChatDraft {
             try? await Task.sleep(for: .milliseconds(80))
         }
         func focused() -> Bool {
-            !Task.isCancelled && app.isActive && AccessibilitySelectionReader.canRead
+            !Task.isCancelled && app.isActive && AccessibilitySelectionReader.canRead(in: app)
                 && element(target, kAXFocusedUIElementAttribute) == field
                 && !AccessibilitySelectionReader().isSecure(field)
         }
@@ -286,14 +293,18 @@ enum ChatDraft {
         attribute(item, "AXDOMClassList") as? [String] ?? []
     }
 
-    private static func offerCopy(_ text: String, message: String) {
+    private static func offerCopy(_ text: String, message: String, showSettings: Bool = false) {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = "请检查对话输入框。如需手动粘贴，可复制选中文字。"
         alert.addButton(withTitle: "复制选文")
+        if showSettings { alert.addButton(withTitle: "打开权限设置…") }
         alert.addButton(withTitle: "取消")
         alert.window.level = .floating
-        if alert.runModal() == .alertFirstButtonReturn {
+        let choice = alert.runModal()
+        if showSettings && choice == .alertSecondButtonReturn {
+            ControlSettings.open()
+        } else if choice == .alertFirstButtonReturn {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }

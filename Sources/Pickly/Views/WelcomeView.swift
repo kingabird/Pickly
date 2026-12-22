@@ -14,13 +14,8 @@ struct WelcomeView: View {
             Text("欢迎使用 Pickly").font(.largeTitle.bold())
             Text("用鼠标选中文字，操作条就会出现在选区旁。")
                 .font(.title3).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 9) {
-                PermissionRow(controller: controller)
-                Text(controller.accessibilityGranted
-                     ? "现在可以在其他应用里使用鼠标划词。"
-                     : "授权后才能读取其他应用的选区。你可以先跳过，稍后从菜单栏授权。")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.padding(16).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+            PermissionRow(controller: controller)
+                .padding(16).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
             VStack(spacing: 10) {
                 Text("在这里试试拖选或双击").font(.headline)
                 TrialText(selection: $selection).frame(height: 32)

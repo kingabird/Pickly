@@ -11,6 +11,8 @@ enum SelectionReadResult: Sendable {
 
 protocol AccessibilitySelectionReading {
     func isTrusted() -> Bool
+    var controlAccess: ControlAccess { get }
+    func canControl(_ bundleID: String?) -> Bool
     func secureInputEnabled() -> Bool
     func requestTrust()
     @MainActor func currentSelection(at pointer: CGPoint?) async -> SelectionReadResult
@@ -22,7 +24,7 @@ actor SelectionProbe {
     static let shared = SelectionProbe()
 
     func read(in source: NSRunningApplication, pointer: CGPoint, primaryTop: CGFloat) -> SelectionReadResult {
-        guard !Task.isCancelled, source.isActive, AccessibilitySelectionReader.canRead else { return .blocked }
+        guard !Task.isCancelled, source.isActive, AccessibilitySelectionReader.canRead(in: source) else { return .blocked }
         let app = AXUIElementCreateApplication(source.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.2)
         return AccessibilitySelectionReader().read(app, at: pointer, primaryTop: primaryTop)
@@ -36,20 +38,26 @@ struct AccessibilitySelectionReader: AccessibilitySelectionReading {
         AXIsProcessTrusted()
     }
 
-    static var canRead: Bool {
-        AXIsProcessTrusted() && !IsSecureEventInputEnabled()
+    var controlAccess: ControlAccess { ControlPermission.scope }
+
+    func canControl(_ bundleID: String?) -> Bool {
+        ControlPermission.canControl(bundleID)
+    }
+
+    static func canRead(in app: NSRunningApplication) -> Bool {
+        !IsSecureEventInputEnabled() && ControlPermission.canControl(app.bundleIdentifier)
     }
 
     func requestTrust() {
-        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }
 
     @MainActor func currentSelection(at pointer: CGPoint?) async -> SelectionReadResult {
-        guard Self.canRead,
-              let front = NSWorkspace.shared.frontmostApplication else { return .blocked }
+        guard let front = NSWorkspace.shared.frontmostApplication else { return .blocked }
         if let pointer {
             return await SelectionProbe.shared.read(in: front, pointer: pointer, primaryTop: desktopTop)
         }
+        guard Self.canRead(in: front) else { return .blocked }
         let app = AXUIElementCreateApplication(front.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.2)
         return read(app, at: nil, primaryTop: desktopTop)

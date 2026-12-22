@@ -43,8 +43,18 @@ struct PicklyMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        if !controller.accessibilityGranted {
-            Button("授予辅助功能权限…") { controller.requestAccessibilityPermission() }
+        if #available(macOS 27.3, *), controller.controlAccess == .limited,
+           let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
+           let name = app.localizedName, controller.allows(id), !ControlPermission.canControl(id) {
+            Button("请求访问「\(name)」…") {
+                guard app.isActive, controller.allows(id), !ControlPermission.canControl(id) else { return }
+                ControlPermission.requestControl(of: id)
+            }
+        }
+        if controller.controlAccess != .full {
+            Button(controller.accessibilityGranted ? "管理划词权限…" : "打开权限设置…") {
+                controller.openPermissionSettings()
+            }
         }
         if controller.isPaused {
             Text(controller.pauseDescription)

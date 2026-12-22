@@ -120,7 +120,7 @@ final class SelectionMonitor: SelectionMonitoring {
     }
 
     private func canInspect(_ app: NSRunningApplication?) -> Bool {
-        allowsApp(app?.bundleIdentifier) && canMonitorGesture
+        allowsApp(app?.bundleIdentifier) && !reader.secureInputEnabled() && reader.canControl(app?.bundleIdentifier)
     }
 
     func cancelAutoDismiss() {

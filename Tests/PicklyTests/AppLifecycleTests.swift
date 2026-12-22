@@ -7,6 +7,7 @@ import Testing
 private final class TestMonitor: SelectionMonitoring {
     var starts = 0
     var stops = 0
+    var interruptions = 0
     var hasStarted = false
     var failToStart = false
     func start() {
@@ -17,14 +18,18 @@ private final class TestMonitor: SelectionMonitoring {
         stops += 1
         hasStarted = false
     }
-    func interrupt() {}
+    func interrupt() { interruptions += 1 }
     func applicationChanged(to pid: pid_t?) {}
 }
 
 private final class TestPermission: AccessibilitySelectionReading {
     var trusted = false
     func isTrusted() -> Bool { trusted }
-    func requestTrust() { Issue.record("Never prompt during a status check") }
+    var limited = false
+    var requests = 0
+    var controlAccess: ControlAccess { trusted ? (limited ? .limited : .full) : .denied }
+    func canControl(_ bundleID: String?) -> Bool { trusted && !limited }
+    func requestTrust() { requests += 1 }
     func secureInputEnabled() -> Bool { false }
     @MainActor func currentSelection(at pointer: CGPoint?) async -> SelectionReadResult { .empty }
 }
@@ -144,5 +149,71 @@ extension AppLifecycleTests {
         reader.trusted = true
         app.checkStatus(now: deadline.addingTimeInterval(2))
         #expect(monitor.starts == 1 && monitor.hasStarted)
+    }
+}
+
+extension AppLifecycleTests {
+    @Test func accessScopeChangesWithoutRestartingOrPrompting() throws {
+        let name = "PicklyTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let reader = TestPermission()
+        let monitor = TestMonitor()
+        let app = PicklyController(defaults: defaults, reader: reader, loginItem: TestLoginItem(), monitor: monitor)
+        app.refreshPermission()
+        #expect(app.controlAccess == .denied)
+        reader.trusted = true
+        reader.limited = true
+        app.refreshPermission()
+        #expect(app.controlAccess == .limited && monitor.hasStarted)
+        reader.limited = false
+        app.refreshPermission()
+        #expect(app.controlAccess == .full && monitor.starts == 1)
+        reader.limited = true
+        app.refreshPermission()
+        #expect(monitor.interruptions == 1 && monitor.starts == 1)
+        reader.trusted = false
+        app.refreshPermission()
+        #expect(!monitor.hasStarted && app.controlAccess == .denied)
+        #expect(reader.requests == 0)
+    }
+
+    @Test func opensSettingsWithOrWithoutExistingAuthorization() {
+        let reader = TestPermission()
+        let app = PicklyController(reader: reader, loginItem: TestLoginItem(), monitor: TestMonitor())
+        var opens = 0
+        for granted in [false, true] {
+            reader.trusted = granted
+            app.openPermissionSettings(using: .appProtection) { opens += 1 }
+        }
+        #expect(opens == 2 && reader.requests == 0)
+        app.openPermissionSettings(using: .accessibility) { opens += 1 }
+        #expect(reader.requests == 0)
+        reader.trusted = false
+        app.openPermissionSettings(using: .accessibility) { opens += 1 }
+        #expect(opens == 4 && reader.requests == 1)
+    }
+
+    @Test(arguments: [1, 2, 3])
+    func permissionLinkPrefersTheSpecificPaneAndStopsOnSuccess(success: Int) {
+        var opened: [String] = []
+        let direct = ControlSettings.open { url in
+            opened.append(url.absoluteString)
+            return opened.count == success
+        }
+        #expect(direct == (success == 1))
+        #expect(opened.count == success)
+        #expect(opened.first == "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        if success >= 2 { #expect(opened[1] == "x-apple.systempreferences:com.apple.preference.security") }
+        if success == 3 { #expect(opened[2] == "x-apple.systempreferences:") }
+    }
+
+    @Test func instructionsMatchSystemAndScope() {
+        let modern = ControlSettings.appProtection
+        #expect(modern.guidance(for: .denied).contains("系统与 App 保护覆盖"))
+        #expect(modern.guidance(for: .limited).contains("聊天应用"))
+        #expect(modern.title(for: .limited) != modern.title(for: .full))
+        #expect(modern.guidance(for: .full).contains("实时活动"))
+        #expect(ControlSettings.accessibility.guidance(for: .denied).contains("辅助功能"))
     }
 }
