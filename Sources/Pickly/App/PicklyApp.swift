@@ -52,7 +52,7 @@ struct PicklyMenu: View {
             }
         }
         if controller.controlAccess != .full {
-            Button(controller.accessibilityGranted ? "管理划词权限…" : "打开权限设置…") {
+            Button(controller.controlAccess.settingsButtonTitle) {
                 controller.openPermissionSettings()
             }
         }

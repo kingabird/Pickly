@@ -120,12 +120,18 @@ final class BarSettings: ObservableObject {
         if available != installedChats { installedChats = available }
     }
 
+    private func isInstalled(_ action: BarAction) -> Bool {
+        if case .chat(let destination) = action { return installedChats.contains(destination) }
+        return true
+    }
+
+    var configurableActions: [BarAction] { order.filter { isInstalled($0) } }
+
     private func isAvailable(_ action: BarAction, hasLink: Bool, canPaste: Bool) -> Bool {
-        guard !hidden.contains(action) else { return false }
+        guard !hidden.contains(action), isInstalled(action) else { return false }
         switch action {
         case .openLink: return hasLink
         case .paste: return canPaste
-        case .chat(let destination): return installedChats.contains(destination)
         default: return true
         }
     }
@@ -139,7 +145,15 @@ final class BarSettings: ObservableObject {
     }
 
     func move(from offsets: IndexSet, to destination: Int) {
-        order.move(fromOffsets: offsets, toOffset: destination)
+        // SwiftUI gives indices in the filtered list. Leave missing clients in
+        // their saved slots so reinstalling an app restores its position.
+        var rows = configurableActions
+        guard (0...rows.count).contains(destination), offsets.allSatisfy(rows.indices.contains) else { return }
+        rows.move(fromOffsets: offsets, toOffset: destination)
+        var reordered = order
+        let slots = order.indices.filter { isInstalled(order[$0]) }
+        for (index, action) in zip(slots, rows) { reordered[index] = action }
+        order = reordered
         defaults.set(order.map(\.id), forKey: Self.orderKey)
     }
 

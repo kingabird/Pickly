@@ -25,19 +25,25 @@ enum ChatDestination: String, CaseIterable {
         }
     }
 
-    @MainActor var applicationURL: URL? {
+    // A stale Launch Services registration, a helper sharing the same ID, or
+    // the Hermes installer must not surface as a usable chat application.
+    func matchesInstalledApp(at url: URL) -> Bool {
         let names = self == .hermes ? ["Hermes.app", "Hermes Light.app", "Hermes Agent.app"] : ["\(rawValue).app"]
-        // Prefer a running client. The similarly named Hermes installer has a separate ID.
+        guard url.isFileURL, names.contains(url.lastPathComponent),
+              !url.pathComponents.contains(where: { $0 == ".Trash" || $0 == ".Trashes" }),
+              let app = Bundle(url: url), let id = app.bundleIdentifier, bundleIDs.contains(id),
+              let executable = app.executableURL else { return false }
+        return FileManager.default.isExecutableFile(atPath: executable.path)
+    }
+
+    @MainActor var applicationURL: URL? {
         for id in bundleIDs {
-            if let url = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-                .compactMap(\.bundleURL).first(where: { names.contains($0.lastPathComponent) }) { return url }
+            let running = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            if let url = running.compactMap(\.bundleURL).first(where: matchesInstalledApp) { return url }
         }
         for id in bundleIDs {
-            // Orca Agents shares the main app's bundle identifier.
             let urls = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id)
-            if let url = urls.first(where: { names.contains($0.lastPathComponent) }) {
-                return url
-            }
+            if let url = urls.first(where: matchesInstalledApp) { return url }
         }
         return nil
     }
@@ -53,7 +59,8 @@ enum ChatDestination: String, CaseIterable {
         switch self {
         case .paseo:
             let name = label.lowercased()
-            return (name.contains("agent") && (name.contains("消息") || name.contains("message")))
+            return ["给智能体发消息", "给智能体发消息…", "给智能体发消息..."].contains(name)
+                || (name.contains("agent") && (name.contains("消息") || name.contains("message")))
                 || name.contains("描述任务") || name.contains("describe a task")
         case .orca:
             return classes.contains("ProseMirror") && ancestors.contains("native-chat-appearance")

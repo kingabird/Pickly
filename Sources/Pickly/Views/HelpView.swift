@@ -36,14 +36,14 @@ struct HelpView: View {
             }
             Section("常见问题") {
                 DisclosureGroup("划词后没有出现操作条？") {
-                    Text("键盘选中不会触发。请在「通用」点「打开权限设置」，确认「\(ControlSettings.current.pane)」允许 Pickly 访问当前应用。再检查暂停状态、「排除应用」和「操作条」。密码框、扫描图片和部分应用无法读取选区。")
+                    Text("键盘选中不会触发。请在「通用」点「需要权限」或「管理权限…」，确认「\(ControlSettings.current.pane)」允许 Pickly 访问当前应用。再检查暂停状态、「排除应用」和「操作条」。密码框、扫描图片和部分应用无法读取选区。")
                 }
                 if ControlSettings.current == .appProtection {
                     DisclosureGroup("如何把 Pickly 添加到授权列表？") {
-                        Text("在「通用」点「打开权限设置…」，再点列表左下角的「+」，选择 Pickly。若菜单里没有 Pickly，点「选取 App…」，从「应用程序」中选择 Pickly。")
+                        Text("在「通用」点「需要权限」，再点列表左下角的「+」，选择 Pickly。若菜单里没有 Pickly，点「选取 App…」，从「应用程序」中选择 Pickly。")
                     }
                     DisclosureGroup("设置了「事先询问」后如何划词？") {
-                        Text("先切换到目标应用，再从 Pickly 菜单选择「请求访问」。按系统提示允许后重新划词。若没有提示，请在「通用」打开权限设置，核对允许的应用。")
+                        Text("先切换到目标应用，再从 Pickly 菜单选择「请求访问」。按系统提示允许后重新划词。若没有提示，请在「通用」点「管理权限…」，核对允许的应用。")
                     }
                     DisclosureGroup("如何只允许部分应用？") {
                         Text("在「系统与 App 保护覆盖」中点 Pickly 旁的 ⓘ，检查应用列表。已授权整台 Mac 时，先移除访问权限，再点「+」添加 Pickly 并选择应用。加入草稿需要同时允许来源应用和聊天应用。")

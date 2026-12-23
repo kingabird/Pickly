@@ -11,7 +11,7 @@ APP_NAME="Pickly"
 # Keep the original identifier for existing preferences and macOS permissions.
 BUNDLE_ID="com.kingabird.PopBar"
 MIN_SYSTEM_VERSION="15.0"
-VERSION="${PICKLY_VERSION-${POPBAR_VERSION:-0.9.0}}"
+VERSION="${PICKLY_VERSION-${POPBAR_VERSION:-0.9.2}}"
 BUILD_NUMBER="${PICKLY_BUILD_NUMBER-${POPBAR_BUILD_NUMBER:-1}}"
 REPOSITORY="${PICKLY_GITHUB_REPOSITORY-${POPBAR_GITHUB_REPOSITORY:-}}"
 if [[ ! "$VERSION" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ || ! "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
@@ -43,22 +43,11 @@ fi
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_BINARY"
 cp "$ROOT_DIR"/{LICENSE,THIRD_PARTY_NOTICES.md,PRIVACY.md} "$APP_RESOURCES/"
-# Optional local artwork stays outside the package and never ships in Release.
-if [[ "$CONFIGURATION" == debug ]]; then
-  icons="$APP_RESOURCES/DevelopmentIcons"
-  for file in "$ROOT_DIR"/Assets/ActionIcons/{ChatGPT,Hermes,Orca,Paseo,GitHub}.png; do
-    if [[ -f "$file" ]]; then
-      mkdir -p "$icons"
-      cp "$file" "$icons/"
-    fi
-  done
-  for file in "$ROOT_DIR"/Assets/SearchIcons/{baidu,bilibili,microsoftbing,stackoverflow,xiaohongshu,zhihu}.svg "$ROOT_DIR"/Assets/SearchIcons/{jd,taobao}.ico; do
-    if [[ -f "$file" ]]; then
-      mkdir -p "$icons/SearchIcons"
-      cp "$file" "$icons/SearchIcons/"
-    fi
-  done
-fi
+# Keep both builds identical and fail packaging if a required asset is missing.
+mkdir -p "$APP_RESOURCES/ActionIcons" "$APP_RESOURCES/SearchIcons"
+cp "$ROOT_DIR"/Assets/ActionIcons/{ChatGPT,Hermes,Orca,Paseo,GitHub}.png "$APP_RESOURCES/ActionIcons/"
+cp "$ROOT_DIR"/Assets/SearchIcons/{baidu,bilibili,microsoftbing,stackoverflow,xiaohongshu,zhihu}.svg \
+   "$ROOT_DIR"/Assets/SearchIcons/{jd,taobao}.ico "$APP_RESOURCES/SearchIcons/"
 chmod +x "$APP_BINARY"
 
 ICONSET_DIR="$WORK_DIR/AppIcon.iconset"

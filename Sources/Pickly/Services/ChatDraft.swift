@@ -298,7 +298,7 @@ enum ChatDraft {
         alert.messageText = message
         alert.informativeText = "请检查对话输入框。如需手动粘贴，可复制选中文字。"
         alert.addButton(withTitle: "复制选文")
-        if showSettings { alert.addButton(withTitle: "打开权限设置…") }
+        if showSettings { alert.addButton(withTitle: ControlAccess.denied.settingsButtonTitle) }
         alert.addButton(withTitle: "取消")
         alert.window.level = .floating
         let choice = alert.runModal()

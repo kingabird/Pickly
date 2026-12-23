@@ -19,6 +19,21 @@ struct PermissionGuideTests {
         #expect(guidance.contains("「+」") && !guidance.contains("拖"))
     }
 
+    @Test func nextClickDismissesModernGuideWithoutConsumingTheOpeningClick() async throws {
+        let idle = try await PermissionGuide.clickedBeforeRefresh(since: 17) { 17 }
+        #expect(!idle)
+        let clicked = try await PermissionGuide.clickedBeforeRefresh(since: 17) { 18 }
+        #expect(clicked)
+    }
+
+    @Test func legacyDragDoesNotDismissOnMouseDown() async throws {
+        let clicked = try await PermissionGuide.clickedBeforeRefresh(since: nil) {
+            Issue.record("The legacy guide must not watch for clicks")
+            return 0
+        }
+        #expect(!clicked)
+    }
+
     @Test func legacyPaneStillAllowsDragAndWaitsForConfirmation() {
         #expect(PermissionGuideStep.next(from: .denied, to: .denied, settings: .accessibility) == .drag)
         #expect(PermissionGuideStep.next(from: .denied, to: .denied, settings: .accessibility, acceptedDrop: true) == .confirm)

@@ -80,6 +80,11 @@ final class PicklyController: ObservableObject {
             workspace.publisher(for: name).receive(on: RunLoop.main)
                 .sink { [weak self] _ in self?.refresh() }.store(in: &subscriptions)
         }
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            workspace.publisher(for: name).receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.barSettings.refreshInstalledChats() }.store(in: &subscriptions)
+        }
         // A menu bar app may never become active when the user leaves System Settings.
         Timer.publish(every: 1, tolerance: 0.2, on: .main, in: .common).autoconnect()
             .sink { [weak self] now in self?.checkStatus(now: now) }
@@ -96,13 +101,13 @@ final class PicklyController: ObservableObject {
     func refresh() {
         refreshPermission()
         expirePause()
+        barSettings.refreshInstalledChats()
         let front = NSWorkspace.shared.frontmostApplication
         monitor.applicationChanged(to: front?.processIdentifier)
         if let front, front.bundleIdentifier != Bundle.main.bundleIdentifier {
             if !allows(front.bundleIdentifier) { monitor.interrupt() }
         }
         refreshLoginStatus()
-        barSettings.refreshInstalledChats()
     }
 
     private func refreshLoginStatus() {

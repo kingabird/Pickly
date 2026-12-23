@@ -5,8 +5,46 @@ import Testing
 
 @MainActor
 struct ChatDraftTests {
+    @Test func installationRequiresTheActualClientAndExecutable() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: root) }
+        func fixture(_ name: String, id: String, executable: Bool = true) throws -> URL {
+            let app = root.appendingPathComponent(name + ".app")
+            let contents = app.appendingPathComponent("Contents")
+            let bin = contents.appendingPathComponent("MacOS")
+            try manager.createDirectory(at: bin, withIntermediateDirectories: true)
+            let info = ["CFBundleIdentifier": id, "CFBundleExecutable": "Client", "CFBundlePackageType": "APPL"]
+            let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try plist.write(to: contents.appendingPathComponent("Info.plist"))
+            if executable {
+                let file = bin.appendingPathComponent("Client")
+                try Data().write(to: file)
+                try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+            }
+            return app
+        }
+        let orca = try fixture("Orca", id: "com.stablyai.orca")
+        #expect(ChatDestination.orca.matchesInstalledApp(at: orca))
+        let trashed = try fixture(".Trash/Orca", id: "com.stablyai.orca")
+        #expect(!ChatDestination.orca.matchesInstalledApp(at: trashed))
+        let broken = try fixture("Paseo", id: "sh.paseo.desktop", executable: false)
+        #expect(!ChatDestination.paseo.matchesInstalledApp(at: broken))
+        let codex = try fixture("Codex", id: "com.openai.codex")
+        #expect(!ChatDestination.chatGPT.matchesInstalledApp(at: codex))
+        let setup = try fixture("Hermes", id: "com.nousresearch.hermes.setup")
+        #expect(!ChatDestination.hermes.matchesInstalledApp(at: setup))
+        let light = try fixture("Hermes Light", id: "com.nousresearch.hermes-light")
+        #expect(ChatDestination.hermes.matchesInstalledApp(at: light))
+        try manager.removeItem(at: orca)
+        #expect(!ChatDestination.orca.matchesInstalledApp(at: orca))
+    }
+
     @Test func recognizesChatEditorsOnly() {
         #expect(ChatDestination.paseo.matchesComposer(label: "给 Agent 发消息...", classes: [], ancestors: []))
+        #expect(ChatDestination.paseo.matchesComposer(label: "给智能体发消息...", classes: [], ancestors: []))
+        #expect(ChatDestination.paseo.matchesComposer(label: "给智能体发消息…", classes: [], ancestors: []))
+        #expect(!ChatDestination.paseo.matchesComposer(label: "搜索智能体消息", classes: [], ancestors: []))
         #expect(ChatDestination.paseo.matchesComposer(label: "Message agent...", classes: [], ancestors: []))
         #expect(ChatDestination.orca.matchesComposer(label: "", classes: ["tiptap", "ProseMirror"],
                                                        ancestors: ["native-chat-appearance"]))

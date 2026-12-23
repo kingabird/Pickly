@@ -16,6 +16,4 @@ dist/
 .swiftpm/
 .codex/
 Assets/*-icon-concept*.png
-Assets/ActionIcons/
-Assets/SearchIcons/
 docs/superpowers/

@@ -6,6 +6,7 @@ enum ControlAccess: Equatable {
     case denied, limited, full
 
     var canMonitor: Bool { self != .denied }
+    var settingsButtonTitle: String { self == .denied ? "需要权限" : "管理权限…" }
 }
 
 enum ControlSettings {
@@ -25,7 +26,7 @@ enum ControlSettings {
 
     func title(for scope: ControlAccess) -> String {
         switch scope {
-        case .denied: "需要划词权限"
+        case .denied: "划词权限"
         case .limited: "部分应用已授权"
         case .full: self == .appProtection ? "已授权所有应用" : "辅助功能已授权"
         }

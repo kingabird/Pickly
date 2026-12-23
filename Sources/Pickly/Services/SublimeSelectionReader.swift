@@ -28,12 +28,14 @@ enum SublimeSelectionReader {
 
     // A cancelled drag may still be restoring its board. Only the newest gesture
     // waits, then the caller rechecks focus and permission before issuing Copy.
-    static func waitForPreviousCopy(on board: NSPasteboard) async -> Bool {
+    static func waitForPreviousCopy(
+        on board: NSPasteboard, now: () -> ContinuousClock.Instant = { .now }
+    ) async -> Bool {
         // A cancelled copy can still finish within the normal selection window.
         // Don't make a new gesture wait through the full cleanup timeout.
-        let deadline = ContinuousClock.now + selectionTimeout
+        let deadline = now() + selectionTimeout
         while ClipboardSnapshot.isBorrowed(board) {
-            guard pendingCopies[board.name] != .superseded, ContinuousClock.now < deadline else { return false }
+            guard pendingCopies[board.name] != .superseded, now() < deadline else { return false }
             do { try await Task.sleep(for: .milliseconds(10)) } catch { return false }
         }
         return !Task.isCancelled
@@ -49,7 +51,10 @@ enum SublimeSelectionReader {
         if pendingCopies[board.name] != nil { pendingCopies[board.name] = .superseded }
     }
 
-    static func temporaryCopy(on board: NSPasteboard, perform: () -> Bool) async -> String? {
+    static func temporaryCopy(
+        on board: NSPasteboard, now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
+        perform: () -> Bool
+    ) async -> String? {
         guard !Task.isCancelled, ClipboardSnapshot.borrow(board) else { return nil }
         pendingCopies[board.name] = .waiting
         defer {
@@ -61,10 +66,10 @@ enum SublimeSelectionReader {
               board.changeCount == original, perform() else { return nil }
 
         // Cancellation suppresses the bar but can't recall an already dispatched AXPress.
-        let start = ContinuousClock.now
+        let selectionDeadline = now() + selectionTimeout
+        // Bound cleanup independently of the clock used for selection freshness.
+        let cleanupDeadline = ContinuousClock.now + .seconds(2)
         let result = await Task { @MainActor () -> String? in
-            let selectionDeadline = start + selectionTimeout
-            let cleanupDeadline = start + .seconds(2)
             while pendingCopies[board.name] == .waiting {
                 let count = board.changeCount
                 // The editor may declare its formats before supplying the data.
@@ -76,14 +81,13 @@ enum SublimeSelectionReader {
                 if count != original, let extra = board.data(forType: editorData),
                    let text = board.string(forType: .string) {
                     guard ClipboardSnapshot.restore(saved, to: board, ifUnchangedSince: count),
-                          ContinuousClock.now < selectionDeadline else { return nil }
+                          now() < selectionDeadline else { return nil }
                     // Sublime 4's v3 metadata flags an implicit copy of the current line.
                     if extra.starts(with: [3, 0, 0, 0, 1]) { return nil }
                     return text
                 }
-                let now = ContinuousClock.now
-                guard now < cleanupDeadline else { return nil }
-                try? await Task.sleep(for: .milliseconds(now < selectionDeadline ? 5 : 40))
+                guard ContinuousClock.now < cleanupDeadline else { return nil }
+                try? await Task.sleep(for: .milliseconds(now() < selectionDeadline ? 5 : 40))
             }
             return nil
         }.value

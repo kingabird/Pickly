@@ -35,10 +35,11 @@ struct BarSettingsView: View {
                     .monospacedDigit().frame(width: 48)
             }
 
+            let rows = settings.configurableActions
             ScrollViewReader { proxy in
                 List {
-                    ForEach(settings.order) { action in
-                        row(for: action)
+                    ForEach(rows) { action in
+                        row(for: action, in: rows)
                             .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
                     }
                     .onMove(perform: settings.move)
@@ -87,7 +88,7 @@ struct BarSettingsView: View {
         }
     }
 
-    private func row(for action: BarAction) -> some View {
+    private func row(for action: BarAction, in rows: [BarAction]) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "line.3.horizontal")
                 .foregroundStyle(.tertiary)
@@ -103,8 +104,6 @@ struct BarSettingsView: View {
                 Text(action == .paste ? "仅可编辑选区" : "仅网址")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if case .chat(let app) = action, !settings.installedChats.contains(app) {
-                Text("未安装").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             if case .search(.custom(let site)) = action {
@@ -113,7 +112,7 @@ struct BarSettingsView: View {
                 Button { pendingDelete = site } label: { Image(systemName: "trash") }
                     .accessibilityLabel("删除" + site.name).help("删除搜索")
             }
-            if let index = settings.order.firstIndex(of: action) {
+            if let index = rows.firstIndex(of: action) {
                 HStack(spacing: 4) {
                     Button {
                         settings.move(from: [index], to: index - 1)
@@ -129,7 +128,7 @@ struct BarSettingsView: View {
                     } label: {
                         Image(systemName: "chevron.down").frame(width: 21, height: 22)
                     }
-                    .disabled(index == settings.order.count - 1)
+                    .disabled(index == rows.count - 1)
                     .accessibilityLabel("下移" + action.title)
                     .help("下移")
                 }

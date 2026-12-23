@@ -209,6 +209,9 @@ extension AppLifecycleTests {
     }
 
     @Test func instructionsMatchSystemAndScope() {
+        #expect(ControlAccess.denied.settingsButtonTitle == "需要权限")
+        #expect(ControlAccess.limited.settingsButtonTitle == "管理权限…")
+        #expect(ControlAccess.full.settingsButtonTitle == "管理权限…")
         let modern = ControlSettings.appProtection
         #expect(modern.guidance(for: .denied).contains("系统与 App 保护覆盖"))
         #expect(modern.guidance(for: .limited).contains("聊天应用"))

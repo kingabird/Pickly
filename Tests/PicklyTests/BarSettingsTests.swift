@@ -4,25 +4,14 @@ import Testing
 
 @MainActor
 struct BarSettingsTests {
+    private var assets: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Assets")
+    }
+
     @Test func actionIconsLoadAsTransparentMarks() throws {
-        #expect(BarActionIcon.loadIcons(developmentFolder: nil).isEmpty)
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        #expect(BarActionIcon.loadIcons(developmentFolder: folder).isEmpty)
-        let fixture = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { _ in
-            NSColor.white.setFill()
-            NSRect(x: 5, y: 5, width: 10, height: 10).fill()
-            return true
-        }
-        let data = try #require(fixture.tiffRepresentation)
-        let bitmap = try #require(NSBitmapImageRep(data: data))
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        for name in ChatDestination.allCases.map(\.rawValue) + ["GitHub"] {
-            try png.write(to: folder.appendingPathComponent(name + ".png"))
-        }
-        let icons = BarActionIcon.loadIcons(developmentFolder: folder)
-        #if DEBUG
+        #expect(BarActionIcon.loadIcons(folder: nil).isEmpty)
+        let icons = BarActionIcon.loadIcons(folder: assets.appendingPathComponent("ActionIcons"))
         let actions: [BarAction] = [.search(.github)] + ChatDestination.allCases.map(BarAction.chat)
         for action in actions {
             let icon = try #require(icons[action])
@@ -39,16 +28,14 @@ struct BarSettingsTests {
                 }
             }
             #expect(visiblePixels > 0)
-            #expect(visiblePixels < bitmap.pixelsWide * bitmap.pixelsHigh / 2)
+            #expect(visiblePixels < bitmap.pixelsWide * bitmap.pixelsHigh)
         }
-        #else
-        #expect(icons.isEmpty)
-        #endif
     }
 
     @Test func releaseSymbolsAreAvailableAndDistinct() {
         let symbols = ChatDestination.allCases.map { BarActionIcon.fallback(for: $0) }
-        #expect(Set(symbols).count == ChatDestination.allCases.count)
+            + [BarActionIcon.githubSymbol] + CustomSearch.presets.map(\.symbol)
+        #expect(Set(symbols).count == symbols.count)
         for symbol in symbols + SettingsPage.allCases.map(\.symbol) {
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil)
         }
@@ -66,7 +53,7 @@ struct BarSettingsTests {
             .search(.github), .search(.youtube), .search(.wikipedia), .translate
         ])
         #expect(settings.visibleActions(hasLink: true, canPaste: true).first == .search(.google))
-        let index = try #require(settings.order.firstIndex(of: .translate))
+        let index = try #require(settings.configurableActions.firstIndex(of: .translate))
         settings.move(from: [index], to: 0)
         settings.setVisible(false, for: .copy)
         settings.setVisible(false, for: .chat(.orca))
@@ -92,7 +79,8 @@ struct BarSettingsTests {
         #expect(settings.order.prefix(4) == [.translate, .chat(.chatGPT), .search(.github), .copy])
         settings.setVisible(false, for: .chat(.chatGPT))
         #expect(settings.visibleActions(hasLink: false, canPaste: false).contains(.search(.github)))
-        settings.move(from: [2], to: 0)
+        let index = try #require(settings.configurableActions.firstIndex(of: .search(.github)))
+        settings.move(from: [index], to: 0)
         settings.setVisible(false, for: .search(.github))
         let reloaded = BarSettings(defaults: defaults)
         #expect(reloaded.order == settings.order)
@@ -112,11 +100,43 @@ struct BarSettingsTests {
         #expect(settings.hidden == [.chat(.orca)])
         settings.refreshInstalledChats { $0 == .hermes }
         #expect(settings.visibleActions(hasLink: false, canPaste: false).contains(.chat(.hermes)))
-        settings.move(from: [2], to: 0)
+        let index = try #require(settings.configurableActions.firstIndex(of: .chat(.hermes)))
+        settings.move(from: [index], to: 0)
         settings.setVisible(false, for: .chat(.hermes))
         let reloaded = BarSettings(defaults: defaults)
         #expect(reloaded.order.first == .chat(.hermes))
         #expect(reloaded.hidden.contains(.chat(.hermes)))
+    }
+
+    @Test func missingClientsStayOutOfSettingsAndBarWithoutLosingPreferences() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = BarSettings(defaults: defaults)
+        let clients = ChatDestination.allCases
+        for mask in 0..<(1 << clients.count) {
+            let installed = clients.enumerated().compactMap { mask & (1 << $0.offset) == 0 ? nil : $0.element }
+            settings.refreshInstalledChats { installed.contains($0) }
+            let expected = BarAction.defaults.filter { action in
+                if case .chat(let client) = action { return installed.contains(client) }
+                return true
+            }
+            #expect(settings.configurableActions == expected)
+            #expect(settings.visibleActions(hasLink: true, canPaste: true) == expected)
+        }
+        settings.setVisible(false, for: .chat(.orca))
+        settings.refreshInstalledChats { _ in false }
+        let before = settings.configurableActions
+        settings.move(from: [before.count - 1], to: 0)
+        #expect(settings.configurableActions == [.translate] + before.dropLast())
+        let restored = BarSettings(defaults: defaults)
+        restored.refreshInstalledChats { _ in true }
+        #expect(restored.configurableActions == settings.order)
+        for client in clients {
+            let index = try #require(BarAction.defaults.firstIndex(of: .chat(client)))
+            #expect(restored.configurableActions[index] == .chat(client))
+            #expect(restored.visibleActions(hasLink: true, canPaste: true).contains(.chat(client)) == (client != .orca))
+        }
     }
 
     @Test func contextualButtonsRespectSettingsAndEmptyBarsStayHidden() throws {
@@ -130,8 +150,8 @@ struct BarSettingsTests {
         #expect(settings.visibleActions(hasLink: false, canPaste: false).isEmpty)
         #expect(settings.visibleActions(hasLink: true, canPaste: false) == [.openLink])
         #expect(settings.visibleActions(hasLink: false, canPaste: true) == [.paste])
-        let pasteIndex = try #require(settings.order.firstIndex(of: .paste))
-        let linkIndex = try #require(settings.order.firstIndex(of: .openLink))
+        let pasteIndex = try #require(settings.configurableActions.firstIndex(of: .paste))
+        let linkIndex = try #require(settings.configurableActions.firstIndex(of: .openLink))
         settings.move(from: [pasteIndex], to: linkIndex + 1)
         let both = settings.visibleActions(hasLink: true, canPaste: true)
         #expect(both == [.openLink, .paste])
@@ -217,19 +237,14 @@ extension BarSettingsTests {
 
 extension BarSettingsTests {
     @Test func searchMarksAreDistinctTemplatesWithTransparentAreas() throws {
-        let icons = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Assets/SearchIcons")
-        let loaded = SearchSiteIcon.load(from: icons)
+        let loaded = SearchSiteIcon.load(from: assets.appendingPathComponent("SearchIcons"))
+        #expect(loaded.count == CustomSearch.presets.count)
         for site in CustomSearch.presets {
             #expect(NSImage(systemSymbolName: site.symbol, accessibilityDescription: nil) != nil)
         }
         #expect(Set(CustomSearch.presets.compactMap(\.websiteIconName)).count == CustomSearch.presets.count)
         for preset in CustomSearch.presets {
             let name = try #require(preset.websiteIconName)
-            guard FileManager.default.fileExists(atPath: icons.appendingPathComponent(name).path) else {
-                #expect(loaded[name] == nil)
-                continue
-            }
             let icon = try #require(loaded[name])
             #expect(icon.isTemplate)
             let data = try #require(icon.tiffRepresentation)

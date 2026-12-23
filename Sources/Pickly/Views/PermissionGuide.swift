@@ -117,10 +117,16 @@ final class PermissionGuide {
             guard let self else { return }
             var previous: PermissionGuidePlacement?
             var access = initialAccess
+            var clicksAtPresentation: UInt32?
             // Opening System Settings can involve a cold launch and a Space change.
             for attempt in 0..<180 {
-                do { try await Task.sleep(for: .milliseconds(previous == nil ? 200 : 500)) }
-                catch { return }
+                do {
+                    if previous == nil {
+                        try await Task.sleep(for: .milliseconds(200))
+                    } else if try await Self.clickedBeforeRefresh(since: clicksAtPresentation) {
+                        break
+                    }
+                } catch { return }
                 guard !Task.isCancelled else { return }
                 let target = await self.placement(allowFallback: attempt >= 5)
                 guard !Task.isCancelled else { return }
@@ -132,12 +138,36 @@ final class PermissionGuide {
                 if PermissionGuideStep.next(from: access, to: current) == .dismiss { break }
                 if placement != previous || access != current {
                     show(placement: placement, access: current)
+                    // Ignore the opening click, then keep the same baseline across
+                    // layout refreshes. A legacy mouse down may start a file drag.
+                    if previous == nil, ControlSettings.current == .appProtection {
+                        clicksAtPresentation = Self.leftClickCount()
+                    }
                     access = current
                     previous = placement
                 }
             }
             dismiss()
         }
+    }
+
+    private static func leftClickCount() -> UInt32 {
+        CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+    }
+
+    // React promptly to a click without measuring window geometry more often.
+    static func clickedBeforeRefresh(
+        since initial: UInt32?, clickCount: @MainActor () -> UInt32 = leftClickCount
+    ) async throws -> Bool {
+        guard let initial else {
+            try await Task.sleep(for: .milliseconds(500))
+            return false
+        }
+        for _ in 0..<5 {
+            try await Task.sleep(for: .milliseconds(100))
+            if clickCount() != initial { return true }
+        }
+        return false
     }
 
     private func dismiss() {

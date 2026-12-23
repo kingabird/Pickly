@@ -87,20 +87,19 @@ struct BarActionIcon: View {
     var scale: CGFloat = 1
     var defaultSearch: SearchDestination = .google
 
-    static let icons = loadIcons(developmentFolder: Bundle.main.resourceURL?.appendingPathComponent("DevelopmentIcons"))
+    static let icons = loadIcons(folder: Bundle.main.resourceURL?.appendingPathComponent("ActionIcons"))
 
-    static func loadIcons(developmentFolder: URL?) -> [BarAction: NSImage] {
+    static func loadIcons(folder: URL?) -> [BarAction: NSImage] {
         var icons: [BarAction: NSImage] = [:]
-        #if DEBUG
-        guard let folder = developmentFolder else { return icons }
+        guard let folder = folder else { return icons }
         icons[.search(.github)] = NSImage(contentsOf: folder.appendingPathComponent("GitHub.png"))
         for app in ChatDestination.allCases {
             icons[.chat(app)] = NSImage(contentsOf: folder.appendingPathComponent(app.rawValue + ".png"))
         }
-        #endif
         return icons
     }
 
+    static let githubSymbol = "arrow.triangle.branch"
     private static let translationSymbol = NSImage(systemSymbolName: "translate", accessibilityDescription: nil) != nil
         ? "translate" : "character.bubble.fill"
 
@@ -124,7 +123,7 @@ struct BarActionIcon: View {
             } else {
                 Image(systemName: site.symbol)
             }
-        case .search(.github): templateIcon(size: 18, fallback: "chevron.left.forwardslash.chevron.right")
+        case .search(.github): templateIcon(size: 18, fallback: Self.githubSymbol)
         case .search(.youtube): Image(systemName: "play.rectangle.fill")
         case .search(.wikipedia):
             Text(verbatim: "W")

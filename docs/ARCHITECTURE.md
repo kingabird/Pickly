@@ -17,7 +17,7 @@ swift test
 swift test -c release
 ```
 
-测试使用 Swift Testing。没有本机图标时也可运行全量测试。若工作区路径导致 Swift 编译卡住，可以把 `Package.swift`、`Sources/`、`Tests/` 和 `Assets/` 一起复制到临时目录后运行测试。无需复制 `.env.local`、证书或历史构建产物。
+测试使用 Swift Testing。图标测试直接读取仓库内的 PNG、SVG 和 ICO 资源。若工作区路径导致 Swift 编译卡住，可以把 `Package.swift`、`Sources/`、`Tests/` 和 `Assets/` 一起复制到临时目录后运行测试。无需复制 `.env.local`、证书或历史构建产物。
 
 ### 不使用开发者证书组装本机应用
 
@@ -66,7 +66,7 @@ Swift 包、模块、可执行文件和应用目录使用 Pickly。为沿用原�
 
 | 需要调整 | 主要文件 | 建议复测 |
 | --- | --- | --- |
-| 排序、显示、图标与默认搜索 | `Models/BarAction.swift`、`Views/BarSettingsView.swift`、`SearchEditor.swift`、`SearchSiteIcon.swift` | `BarSettingsTests`，浅色和深色预览，缺少开发图标时的回退 |
+| 排序、显示、图标与默认搜索 | `Models/BarAction.swift`、`Views/BarSettingsView.swift`、`SearchEditor.swift`、`SearchSiteIcon.swift` | `BarSettingsTests`，浅色和深色预览，图标透明度、聊天客户端安装组合及重装后的排序 |
 | 打开链接、搜索模板和编码 | `Services/WebLink.swift`、`SearchDestination.swift` | `WebLinkTests`、`SearchDestinationTests`，混合文本和特殊字符 |
 | 粘贴和聊天草稿 | `SelectionClipboard.swift`、`ChatDestination.swift`、`ChatDraft.swift` | `ChatDraftTests`，焦点改变、已有草稿、用户中途复制，确认未发送 |
 | 翻译方向、批次和进度 | `TranslationOptions.swift`、`TranslationLanguageDetector.swift`、`TranslationLayout.swift`、`TranslationJob.swift` | `TranslationLayoutTests`、`TranslationJobTests`，空行、长文和取消后换选 |

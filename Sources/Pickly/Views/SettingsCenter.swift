@@ -155,7 +155,7 @@ struct PermissionRow: View {
                       ? "exclamationmark.circle" : "checkmark.circle.fill")
                     .foregroundStyle(scope == .denied ? Color.orange : Color.green)
                 Spacer()
-                Button("打开权限设置…") { controller.openPermissionSettings() }
+                Button(scope.settingsButtonTitle) { controller.openPermissionSettings() }
                     .fixedSize()
                     .help("打开「\(settings.pane)」")
             }

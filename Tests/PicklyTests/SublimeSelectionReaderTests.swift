@@ -21,15 +21,28 @@ struct SublimeSelectionReaderTests {
         return board.setData(Data([3, 0, 0, 0, wholeLine ? 1 : 0]), forType: type)
     }
 
-    @Test(arguments: [25, 220, 700])
+    // AppKit initialization in another suite can block the main actor longer
+    // than the selection deadline. Model the editor's delay independently.
+    @MainActor private final class CopyTimeline {
+        private var time = ContinuousClock.now
+        func now() -> ContinuousClock.Instant { time }
+
+        func advance(by milliseconds: Int) async {
+            await Task.yield()
+            time += .milliseconds(milliseconds)
+        }
+    }
+
+    @Test(arguments: [25, 220, 499, 500, 700])
     func delayedCopyRestoresClipboardWithoutShowingStaleSelections(delay: Int) async {
+        let timeline = CopyTimeline()
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         board.setString("Original", forType: .string)
         var publication: Task<Void, Never>?
-        let result = await SublimeSelectionReader.temporaryCopy(on: board) {
+        let result = await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
             publication = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(delay))
+                await timeline.advance(by: delay)
                 _ = Self.publishSelection(on: board)
             }
             return true
@@ -40,15 +53,16 @@ struct SublimeSelectionReaderTests {
     }
 
     @Test func cancelledReadStillRestoresDelayedCopy() async {
+        let timeline = CopyTimeline()
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         board.setString("Original", forType: .string)
         var publication: Task<Void, Never>?
         let task = Task { @MainActor in
-            await SublimeSelectionReader.temporaryCopy(on: board) {
+            await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
                 withUnsafeCurrentTask { $0?.cancel() }
                 publication = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(220))
+                    await timeline.advance(by: 220)
                     _ = Self.publishSelection(on: board)
                 }
                 return true
@@ -61,15 +75,16 @@ struct SublimeSelectionReaderTests {
     }
 
     @Test func metadataCanArriveAfterPasteboardOwnershipChanges() async {
+        let timeline = CopyTimeline()
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         board.setString("Original", forType: .string)
         let type = NSPasteboard.PasteboardType("sublime-text-extra")
         var publication: Task<Void, Never>?
-        let result = await SublimeSelectionReader.temporaryCopy(on: board) {
+        let result = await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
             board.declareTypes([.string, type], owner: nil)
             publication = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(30))
+                await timeline.advance(by: 30)
                 board.setString("Selected", forType: .string)
                 board.setData(Data([3, 0, 0, 0, 0]), forType: type)
             }
@@ -123,22 +138,23 @@ struct SublimeSelectionReaderTests {
 
     @Test(arguments: [true, false])
     func fastReselectionWaitsForRestorationUnlessCancelled(cancel: Bool) async throws {
+        let timeline = CopyTimeline()
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         board.setString("Original", forType: .string)
         var next: Task<Bool, Never>?
-        let first = await SublimeSelectionReader.temporaryCopy(on: board) {
+        let first = await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
             next = Task { @MainActor in
-                guard await SublimeSelectionReader.waitForPreviousCopy(on: board) else { return false }
+                guard await SublimeSelectionReader.waitForPreviousCopy(on: board, now: timeline.now) else { return false }
                 #expect(board.string(forType: .string) == "Original")
-                return await SublimeSelectionReader.temporaryCopy(on: board) {
+                return await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
                     #expect(!cancel)
                     return Self.publishSelection(on: board)
                 } == "Selected"
             }
             if cancel { next?.cancel() }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(45))
+                await timeline.advance(by: 45)
                 _ = Self.publishSelection(on: board)
             }
             return true
@@ -150,22 +166,23 @@ struct SublimeSelectionReaderTests {
     }
 
     @Test func newestGestureSurvivesASlowCancelledCopy() async throws {
+        let timeline = CopyTimeline()
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         board.setString("Original", forType: .string)
         var next: Task<String?, Never>?
         let first = Task { @MainActor in
-            await SublimeSelectionReader.temporaryCopy(on: board) {
+            await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
                 withUnsafeCurrentTask { $0?.cancel() }
                 next = Task { @MainActor in
-                    guard await SublimeSelectionReader.waitForPreviousCopy(on: board) else { return nil }
+                    guard await SublimeSelectionReader.waitForPreviousCopy(on: board, now: timeline.now) else { return nil }
                     #expect(board.string(forType: .string) == "Original")
-                    return await SublimeSelectionReader.temporaryCopy(on: board) {
+                    return await SublimeSelectionReader.temporaryCopy(on: board, now: timeline.now) {
                         Self.publishSelection(on: board, text: "Latest")
                     }
                 }
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(340))
+                    await timeline.advance(by: 340)
                     _ = Self.publishSelection(on: board, text: "Old")
                 }
                 return true

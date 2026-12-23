@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [更新日志](../CHANGELOG.md) · [第三方资源声明](../THIRD_PARTY_NOTICES.md)
 
-当前 0.9.0（构建 1）仅供本机验证。旧 PopBar 测试包仅用于留档。新版交付文件应为 `Pickly.app` 和 `Pickly-版本-构建号-架构.dmg`。计划到 1.0 再提交 Apple 公证。以下命令供维护者按阶段使用。上传 Apple 与公开发布是两次独立操作，分别确认后再执行。
+当前 0.9.2（构建 1）仅供本机验证。旧 PopBar 测试包仅用于留档。新版交付文件应为 `Pickly.app` 和 `Pickly-版本-构建号-架构.dmg`。保留已公证的 0.9.1 安装包供回退，0.9.2 暂不公证。以下命令供维护者按阶段使用。上传 Apple 与公开发布是两次独立操作，分别确认后再执行。
 
 ## 1. 确定发布内容
 
@@ -14,16 +14,16 @@
 
 ## 2. 配置版本和更新源
 
-下文以 1.0.0（构建 1）和 Apple 芯片为例，请在同一终端、仓库根目录执行。版本由两段或三段数字组成，构建号为正整数。未设置时默认值为 0.9.0 和 1。脚本兼容同名的旧 `POPBAR_` 参数，新前缀优先。
+下文以 0.9.2（构建 1）和 Apple 芯片为例，请在同一终端、仓库根目录执行。版本由两段或三段数字组成，构建号为正整数。未设置时默认值为 0.9.2 和 1。脚本兼容同名的旧 `POPBAR_` 参数，新前缀优先。
 
 ```bash
-export PICKLY_VERSION=1.0.0
+export PICKLY_VERSION=0.9.2
 export PICKLY_BUILD_NUMBER=1
 export PICKLY_GITHUB_REPOSITORY=''
 security find-identity -v -p codesigning
 ```
 
-正式发行时可将 `PICKLY_GITHUB_REPOSITORY` 设为 `kingabird/Pickly` 后再构建。自行分发的分支请填写自己的仓库。空值表示关闭更新检查。只有手动点击才会请求 `https://api.github.com/repos/owner/repo/releases/latest`。正式标签使用 `v1.0.0` 或 `1.0.0`。应用忽略草稿和预发布版本，只比较版本号，单独增加构建号无法提醒升级。
+正式发行时可将 `PICKLY_GITHUB_REPOSITORY` 设为 `kingabird/Pickly` 后再构建。自行分发的分支请填写自己的仓库。空值表示关闭更新检查。只有手动点击才会请求 `https://api.github.com/repos/owner/repo/releases/latest`。正式标签使用 `v0.9.2` 或 `0.9.2`。应用忽略草稿和预发布版本，只比较版本号，单独增加构建号无法提醒升级。
 
 钥匙串需有带私钥的 Developer ID Application 签名身份。若存在多个身份，设置 `PICKLY_SIGNING_SHA1` 为目标证书的 40 位十六进制指纹。保持签名团队和应用标识一致。不要在文档、命令历史或仓库里保存凭据。
 
@@ -39,7 +39,7 @@ codesign -dv --verbose=4 "$app"
 find "$app/Contents/Resources" -type f
 ```
 
-核对显示名和可执行文件名均为 `Pickly`，并核对保留的应用标识 `com.kingabird.PopBar`、版本、架构、最低系统、更新仓库、Developer ID Application、runtime 标志和安全时间戳。检查 LICENSE、PRIVACY.md、THIRD_PARTY_NOTICES.md 均在资源目录中，无 `DevelopmentIcons`、配置文件或多余可执行文件。打包前修复任何不一致。
+核对显示名和可执行文件名均为 `Pickly`，并核对保留的应用标识 `com.kingabird.PopBar`、版本、架构、最低系统、更新仓库、Developer ID Application、runtime 标志和安全时间戳。检查 LICENSE、PRIVACY.md、THIRD_PARTY_NOTICES.md 均在资源目录中，`ActionIcons` 含 5 个图标，`SearchIcons` 含 8 个图标，无配置文件或多余可执行文件。打包前修复任何不一致。
 
 ```bash
 ./script/build_dmg.sh --use-existing
@@ -50,7 +50,7 @@ codesign --verify --strict --verbose=2 "$dmg"
 
 `--use-existing` 复用已检查的应用，版本和仓库取决于该应用的构建配置。省略该参数会重新构建。只读挂载并核对 App、签名与指向 `/Applications` 的快捷方式，检查后弹出。这里的脚本只向 Apple 获取签名时间戳，不会提交公证或发布。
 
-## 4. 1.0 起，授权后向 Apple 提交公证
+## 4. 授权后向 Apple 提交公证
 
 按 [Apple 公证说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)和[命令行流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)准备凭据。首次可用 `xcrun notarytool store-credentials "Pickly-Notary"` 按提示在本机钥匙串保存配置。已有配置时复用实际名称。
 

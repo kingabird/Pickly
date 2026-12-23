@@ -4,7 +4,7 @@ import CoreImage
 /// Search icons are loaded once from disk. No selection or URL is sent to a favicon service.
 @MainActor
 enum SearchSiteIcon {
-    private static let images = load(from: Bundle.main.resourceURL?.appendingPathComponent("DevelopmentIcons/SearchIcons"))
+    private static let images = load(from: Bundle.main.resourceURL?.appendingPathComponent("SearchIcons"))
 
     static func load(from directory: URL?) -> [String: NSImage] {
         guard let directory, FileManager.default.fileExists(atPath: directory.path) else { return [:] }
