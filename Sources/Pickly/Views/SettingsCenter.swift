@@ -123,10 +123,10 @@ struct SettingsCenter: View {
             Section("文字去向") {
                 Label("点击搜索会把选文交给所选网站，搜索词和网址可能留在浏览器历史中。", systemImage: "magnifyingglass")
                 Label("Apple 翻译在本机处理。选用 DeepL 后，点击翻译会将选文发送至 DeepL。", systemImage: "character.bubble")
-                Label("加入草稿不会发送消息，目标应用可能同步草稿。", systemImage: "bubble.left")
+                Label("「Agent 协作」只填入选文，不自动发送。目标应用可能同步草稿。", systemImage: "bubble.left")
             }
             Section("剪贴板") {
-                Text("复制会替换剪贴板。加入草稿和 Sublime Text 兼容模式会临时使用剪贴板，历史工具可能保留副本。")
+                Text("复制会替换剪贴板。「Agent 协作」和 Sublime Text 兼容模式会临时使用剪贴板，历史工具可能保留副本。")
             }
         }.formStyle(.grouped)
     }

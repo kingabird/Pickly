@@ -41,7 +41,7 @@ enum BarAction: Hashable, Identifiable {
         case .openLink: "打开链接"
         case .translate: "翻译"
         case .search(let destination): destination.title
-        case .chat(let destination): "加入 \(destination.rawValue) 草稿"
+        case .chat(let destination): "添加到 \(destination.rawValue)"
         }
     }
 

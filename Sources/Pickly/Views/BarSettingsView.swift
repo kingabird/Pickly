@@ -100,6 +100,8 @@ struct BarSettingsView: View {
                 .foregroundStyle(settings.hidden.contains(action) ? .secondary : .primary)
             if action.search == settings.defaultSearch {
                 Text("默认搜索").font(.caption).foregroundStyle(.secondary)
+            } else if case .chat = action {
+                Text("Agent 协作").font(.caption).foregroundStyle(.secondary)
             } else if action == .paste || action == .openLink {
                 Text(action == .paste ? "仅可编辑选区" : "仅网址")
                     .font(.caption)

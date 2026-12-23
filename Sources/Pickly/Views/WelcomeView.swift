@@ -38,7 +38,7 @@ struct WelcomeView: View {
                 }.frame(height: 34)
             }.padding(14).frame(maxWidth: .infinity)
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-            Text("Pickly 不保存选文历史。默认在本机翻译。搜索或选用 DeepL 翻译时，文字会交给相应服务。加入草稿和 Sublime Text 兼容模式会临时使用剪贴板，历史工具可能保留副本。")
+            Text("Pickly 不保存选文历史。默认在本机翻译。搜索或选用 DeepL 翻译时，文字会交给相应服务。「Agent 协作」和 Sublime Text 兼容模式会临时使用剪贴板，历史工具可能保留副本。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("自定义操作条…") {

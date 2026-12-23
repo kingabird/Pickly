@@ -214,7 +214,7 @@ extension AppLifecycleTests {
         #expect(ControlAccess.full.settingsButtonTitle == "管理权限…")
         let modern = ControlSettings.appProtection
         #expect(modern.guidance(for: .denied).contains("系统与 App 保护覆盖"))
-        #expect(modern.guidance(for: .limited).contains("聊天应用"))
+        #expect(modern.guidance(for: .limited).contains("Agent 应用"))
         #expect(modern.title(for: .limited) != modern.title(for: .full))
         #expect(modern.guidance(for: .full).contains("实时活动"))
         #expect(ControlSettings.accessibility.guidance(for: .denied).contains("辅助功能"))

@@ -26,7 +26,7 @@ enum ChatDraft {
         switch result {
         case .inserted: return
         case .noNewChat: offerCopy(text, message: "未能确认 \(destination.rawValue) 已新建对话，未粘贴选文")
-        case .unconfirmed: offerCopy(text, message: "未能确认选文已加入 \(destination.rawValue) 草稿")
+        case .unconfirmed: offerCopy(text, message: "未能确认选文已添加到 \(destination.rawValue) 的输入框")
         }
     }
 

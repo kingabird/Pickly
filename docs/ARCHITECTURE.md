@@ -68,9 +68,9 @@ echo "$work/Pickly.app"
 
 | 需要调整 | 主要文件 | 建议复测 |
 | --- | --- | --- |
-| 排序、显示、图标与默认搜索 | `Models/BarAction.swift`、`Views/BarSettingsView.swift`、`SearchEditor.swift`、`SearchSiteIcon.swift` | `BarSettingsTests`，浅色和深色预览，图标透明度、聊天客户端安装组合及重装后的排序 |
+| 排序、显示、图标与默认搜索 | `Models/BarAction.swift`、`Views/BarSettingsView.swift`、`SearchEditor.swift`、`SearchSiteIcon.swift` | `BarSettingsTests`，浅色和深色预览，图标透明度、Agent 应用安装组合及重装后的排序 |
 | 打开链接、搜索模板和编码 | `Services/WebLink.swift`、`SearchDestination.swift` | `WebLinkTests`、`SearchDestinationTests`，混合文本和特殊字符 |
-| 粘贴和聊天草稿 | `SelectionClipboard.swift`、`ChatDestination.swift`、`ChatDraft.swift` | `ChatDraftTests`，焦点改变、已有草稿、用户中途复制，确认未发送 |
+| 粘贴和 Agent 协作 | `SelectionClipboard.swift`、`ChatDestination.swift`、`ChatDraft.swift` | `ChatDraftTests`，焦点改变、已有草稿、用户中途复制，确认未发送 |
 | 翻译方向、批次和进度 | `TranslationOptions.swift`、`TranslationLanguageDetector.swift`、`TranslationLayout.swift`、`TranslationJob.swift` | `TranslationLayoutTests`、`TranslationJobTests`，空行、长文和取消后换选 |
 | 翻译引擎及密钥 | `AppleTranslationService.swift`、`DeepLTranslationService.swift`、`DeepLKeychain.swift` | `DeepLConfigurationTests`，缺少语言包、无密钥和断网 |
 | 窗口与生命周期 | `TranslationHostView.swift`、`TranslationCardView.swift`、`TranslationWindowState.swift`、`OverlayCoordinator.swift` | `OverlayStateTests`、`AppLifecycleTests`，屏幕边缘、固定和缩放 |
@@ -80,7 +80,7 @@ echo "$work/Pickly.app"
 
 - `UserDefaults` 存放设置，DeepL 密钥单独使用钥匙串。选区、草稿和译文不作为历史记录持久化。修改设置结构时，保持标识稳定并测试已有偏好。
 - 每次打开新翻译任务会取消前一个任务。翻译按行拆分和合并，只保留换行及空行。临时切换语言可以重新翻译，完成后的双箭头交换复用已取得的文本。
-- 应用内主动网络请求集中在 DeepL 翻译和可选 GitHub 检查。搜索、打开网址及聊天草稿交给其他应用。涉及数据去向的变更需同步[隐私说明](../PRIVACY.md)和设置中的提示。
+- 应用内主动网络请求集中在 DeepL 翻译和可选 GitHub 检查。搜索、打开网址及 Agent 协作由其他应用配合完成。涉及数据去向的变更需同步[隐私说明](../PRIVACY.md)和设置中的提示。
 
 ## 贡献与验证
 

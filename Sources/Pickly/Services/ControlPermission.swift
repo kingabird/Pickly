@@ -37,7 +37,7 @@ enum ControlSettings {
         case (.appProtection, .denied):
             "在「系统与 App 保护覆盖」列表左下角点「+」，选择 Pickly，再选择允许访问的应用。"
         case (.appProtection, .limited):
-            "在「系统与 App 保护覆盖」点 Pickly 旁的 ⓘ，管理可划词的应用和接收草稿的聊天应用。"
+            "在「系统与 App 保护覆盖」点 Pickly 旁的 ⓘ，管理可划词的应用和接收选文的 Agent 应用。"
         case (.appProtection, .full):
             "可在「系统与 App 保护覆盖」中管理 Pickly 的访问范围和实时活动。"
         case (.accessibility, .denied):
