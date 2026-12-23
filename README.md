@@ -2,9 +2,9 @@
 
 免费开源的 macOS 菜单栏划词工具。用鼠标选中文字，直接复制、粘贴、打开链接、搜索、翻译，或把选文追加到聊天草稿。纯键盘选区不会弹出操作条。
 
-**macOS 15 及以上** · Apple 芯片和 Intel 通用版 · [GitHub Releases](https://github.com/kingabird/Pickly/releases) · [安装指南](docs/USER_GUIDE.md)
+**[下载 Pickly 0.9.4 通用版](https://github.com/kingabird/Pickly/releases/download/v0.9.4/Pickly-0.9.4-1-universal.dmg)** · [版本说明与校验值](https://github.com/kingabird/Pickly/releases/tag/v0.9.4) · [安装指南](docs/USER_GUIDE.md)
 
-下载文件名以 `-universal.dmg` 结尾的安装包，打开后将 Pickly 拖入「应用程序」。Intel Mac 实机验证尚未完成。
+适用于 macOS 15 及以上，安装包已通过 Apple 公证。打开 DMG，将 Pickly 拖入「应用程序」。通用版包含 Apple 芯片和 Intel 两种架构，Intel Mac 实机验证尚未完成。
 
 ## 开始使用
 
