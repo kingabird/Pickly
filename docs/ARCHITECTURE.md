@@ -35,7 +35,7 @@ codesign --verify --deep --strict "$work/Pickly.app"
 echo "$work/Pickly.app"
 ```
 
-先退出正在运行的 Pickly，再运行 `open "$work/Pickly.app"`。临时签名仅供本机试用，重建后可能需要重新授权。开发版和正式版使用相同的应用标识 `com.kingabird.PopBar`，可能共享偏好设置。涉及迁移、登录项或权限的测试请使用独立测试账户。
+先退出正在运行的 Pickly，再运行 `open "$work/Pickly.app"`。临时签名仅供本机试用，重建后可能需要重新授权。开发版和正式版使用相同的应用标识，可能共享偏好设置。涉及偏好设置、登录项或权限的测试请使用独立测试账户。
 
 ### 日常运行
 
@@ -46,13 +46,13 @@ echo "$work/Pickly.app"
 ./script/build_and_run.sh --verify
 ```
 
-任选一次运行即可。该脚本会退出当前项目 `dist/` 中运行的 Pickly 或旧 PopBar 开发副本，替换 `dist/Pickly.app`。可加前缀 `PICKLY_ISOLATED_BUILD=1` 隔离编译。其他模式包括 `--debug`、`--logs` 和 `--telemetry`，后两者只在本地查看系统日志。`--verify` 只检查启动后是否有进程，无法确认真实划词或授权。
+任选一次运行即可。该脚本会退出当前项目 `dist/` 中运行的开发副本，替换 `dist/Pickly.app`。可加前缀 `PICKLY_ISOLATED_BUILD=1` 隔离编译。其他模式包括 `--debug`、`--logs` 和 `--telemetry`，后两者只在本地查看系统日志。`--verify` 只检查启动后是否有进程，无法确认真实划词或授权。
 
-## 更名兼容
+## 构建配置
 
-Swift 包、模块、可执行文件和应用目录使用 Pickly。为沿用原有偏好和签名身份，应用标识保留 `com.kingabird.PopBar`。DeepL 的钥匙串服务名仍为 `com.kingabird.PopBar.DeepL`。不要仅为修改显示名称而更换这两个值。签名来源或安装路径变化时，macOS 仍可能要求重新授权。
+保持应用标识和钥匙串服务名稳定，以便访问已保存的设置和密钥。签名来源或安装路径变化时，macOS 可能要求重新授权。
 
-构建参数统一使用 `PICKLY_` 前缀。未设置新变量时，脚本也读取对应的旧 `POPBAR_` 变量。更新源默认为 `kingabird/Pickly`。如需关闭，请设置 `PICKLY_GITHUB_REPOSITORY=''`。
+构建参数使用 `PICKLY_` 前缀。更新源默认为 `kingabird/Pickly`。如需关闭，请设置 `PICKLY_GITHUB_REPOSITORY=''`。
 
 ## 从一次选择到一次操作
 
@@ -78,7 +78,7 @@ Swift 包、模块、可执行文件和应用目录使用 Pickly。为沿用原�
 
 ## 状态与隐私边界
 
-- `UserDefaults` 存放设置，DeepL 密钥单独使用钥匙串。选区、草稿和译文不作为历史记录持久化。修改设置结构时保留旧标识并测试已有偏好。
+- `UserDefaults` 存放设置，DeepL 密钥单独使用钥匙串。选区、草稿和译文不作为历史记录持久化。修改设置结构时，保持标识稳定并测试已有偏好。
 - 每次打开新翻译任务会取消前一个任务。翻译按行拆分和合并，只保留换行及空行。临时切换语言可以重新翻译，完成后的双箭头交换复用已取得的文本。
 - 应用内主动网络请求集中在 DeepL 翻译和可选 GitHub 检查。搜索、打开网址及聊天草稿交给其他应用。涉及数据去向的变更需同步[隐私说明](../PRIVACY.md)和设置中的提示。
 
