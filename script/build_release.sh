@@ -22,16 +22,13 @@ PACKAGE_DIR="$WORK_DIR/Pickly"
 APP="$WORK_DIR/Pickly.app"
 mkdir "$PACKAGE_DIR"
 cp -R Package.swift Sources Tests "$PACKAGE_DIR/"
-swift build --package-path "$PACKAGE_DIR" -c release
-BIN_DIR="$(swift build --package-path "$PACKAGE_DIR" -c release --show-bin-path)"
+BUILD_ARGS=(--package-path "$PACKAGE_DIR" -c release --arch arm64 --arch x86_64)
+swift build "${BUILD_ARGS[@]}"
+BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 ./script/assemble_app.sh release "$BIN_DIR/Pickly" "$APP" "$WORK_DIR"
 
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
-codesign --verify --deep --strict --verbose=2 "$APP"
-INFO="$(codesign --display --verbose=4 "$APP" 2>&1)"
-grep -q '^Authority=Developer ID Application:' <<<"$INFO"
-grep -q '^CodeDirectory .*flags=.*(runtime)' <<<"$INFO"
-grep -q '^Timestamp=' <<<"$INFO"
+./script/verify_release.sh "$APP"
 
 if [[ -e "$OUT/Pickly.app" ]]; then mv "$OUT/Pickly.app" "$WORK_DIR/previous.app"; fi
 if ! mv "$APP" "$OUT/Pickly.app"; then

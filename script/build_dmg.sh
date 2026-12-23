@@ -9,16 +9,12 @@ case "${1:-}" in
 esac
 OUT="$PWD/dist/Release"
 APP="$OUT/Pickly.app"
-codesign --verify --deep --strict "$APP"
-INFO="$(codesign -dvv "$APP" 2>&1)"
-grep -q '^Authority=Developer ID Application:' <<<"$INFO"
-grep -q '^CodeDirectory .*flags=.*(runtime)' <<<"$INFO"
-grep -q '^Timestamp=' <<<"$INFO"
+./script/verify_release.sh "$APP"
 WORK="$(mktemp -d "$OUT/.dmg.XXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
 BUILD="$(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"
-NAME="Pickly-$VERSION-$BUILD-$(lipo -archs "$APP/Contents/MacOS/Pickly" | tr ' ' '-')"
+NAME="Pickly-$VERSION-$BUILD-universal"
 mkdir "$WORK/payload"
 ditto "$APP" "$WORK/payload/Pickly.app"
 ln -s /Applications "$WORK/payload/Applications"

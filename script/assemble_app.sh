@@ -11,8 +11,8 @@ APP_NAME="Pickly"
 # Keep the original identifier for existing preferences and macOS permissions.
 BUNDLE_ID="com.kingabird.PopBar"
 MIN_SYSTEM_VERSION="15.0"
-VERSION="${PICKLY_VERSION-${POPBAR_VERSION:-0.9.2}}"
-BUILD_NUMBER="${PICKLY_BUILD_NUMBER-${POPBAR_BUILD_NUMBER:-1}}"
+VERSION="${PICKLY_VERSION-${POPBAR_VERSION:-0.9.3}}"
+BUILD_NUMBER="${PICKLY_BUILD_NUMBER-${POPBAR_BUILD_NUMBER:-3}}"
 REPOSITORY="${PICKLY_GITHUB_REPOSITORY-${POPBAR_GITHUB_REPOSITORY:-}}"
 if [[ ! "$VERSION" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ || ! "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
   echo "Invalid Pickly version or build number." >&2

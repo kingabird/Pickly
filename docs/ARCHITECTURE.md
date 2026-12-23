@@ -4,6 +4,8 @@
 
 Pickly 是一个 SwiftPM 可执行程序，使用 SwiftUI、AppKit 和 macOS 辅助功能 API。最低系统版本为 macOS 15。应用以菜单栏方式运行，不需要后台服务器。构建清单见 [Package.swift](../Package.swift)。
 
+调试构建默认只编译本机架构。发布脚本使用 `swift build -c release --arch arm64 --arch x86_64` 构建通用版，先合并两种架构再签名。详见[发布手册](RELEASING.md)。
+
 ## 本机编译与测试
 
 从仓库根目录运行。选择带有 Swift 6 和 macOS 27.3 或更新 SDK 的 Xcode。检查当前工具链后再编译。

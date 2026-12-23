@@ -56,7 +56,7 @@ struct PermissionGuideTests {
         }
         for pane in [ControlSettings.appProtection, .accessibility] {
             for access in [ControlAccess.denied, .full] {
-                let card = PermissionGuideCard(settings: pane, width: 468, pointsUp: true, access: access, close: {})
+                let card = PermissionGuideCard(settings: pane, width: 468, direction: .up, access: access, close: {})
                 let host = NSHostingView(rootView: card)
                 let height = PermissionGuideBar.height + PermissionGuidePlacement.arrowSpace
                 let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: card.width, height: height),
@@ -68,35 +68,67 @@ struct PermissionGuideTests {
         }
     }
 
-    @Test func standardSettingsWindowFitsTheGuideBelowTheListBeforeAuthorization() {
+    @Test func legacyGuideStillUsesTheFullWidthBeforeAuthorization() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let settings = CGRect(x: 120, y: 100, width: 740, height: 648)
-        let guide = PermissionGuidePlacement(settings: settings, visible: screen)
-        #expect(guide.pointsUp)
+        let guide = PermissionGuidePlacement(settings: settings, visible: screen, pane: .accessibility)
+        #expect(guide.direction == .up)
         #expect(guide.frame.minX == settings.minX + 252)
         #expect(guide.frame.width == 468)
-        #expect(guide.frame.maxY == settings.maxY - 543 - 4)
+        let listBottom = settings.maxY - 543
+        #expect(guide.frame.maxY == listBottom - 1)
+        #expect(guide.frame.minY + PermissionGuideBar.height == listBottom - 30)
         #expect(settings.contains(guide.frame))
+    }
+
+    @Test(arguments: [CGFloat(199), 889, 890, 1175, 1500])
+    func protectionGuideStaysOutsideSettingsAndPrefersTheRight(_ windowX: CGFloat) {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let settings = CGRect(x: windowX, y: 139, width: 740, height: 797)
+        let guide = PermissionGuidePlacement(settings: settings, visible: screen, pane: .appProtection)
+        #expect(screen.contains(guide.frame))
+        #expect(!settings.intersects(guide.frame))
+        #expect(guide.direction == (windowX <= 889 ? .left : .right))
+        #expect(guide.barWidth >= 256)
+    }
+
+    @Test(arguments: [367.5, 416.5])
+    func protectionGuideAlignsWithMeasuredControlsWithoutCoveringTheList(_ listHeight: CGFloat) {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let settings = CGRect(x: 199, y: 139, width: 740, height: 797)
+        let list = CGRect(x: 252, y: 126, width: 468, height: listHeight)
+        let guide = PermissionGuidePlacement(settings: settings, visible: screen, list: list, pane: .appProtection)
+        #expect(guide.direction == .left)
+        #expect(guide.frame.minX > settings.maxX)
+        #expect(abs(guide.frame.midY - (settings.maxY - list.maxY + 12)) <= 0.5)
+    }
+
+    @Test func protectionGuideUsesHeaderWhenNeitherSideFits() {
+        let screen = CGRect(x: -960, y: 32, width: 960, height: 680)
+        let guide = PermissionGuidePlacement(settings: screen, visible: screen, pane: .appProtection)
+        #expect(guide.direction == .down)
+        #expect(screen.contains(guide.frame))
+        #expect(guide.frame.minY > screen.maxY - 126)
     }
 
     @Test func guideMatchesMeasuredListOnAnExternalDisplay() {
         let screen = CGRect(x: -1500, y: 200, width: 1500, height: 920)
         let settings = CGRect(x: -1350, y: 300, width: 830, height: 700)
         let list = CGRect(x: 260, y: 126, width: 550, height: 295)
-        let guide = PermissionGuidePlacement(settings: settings, visible: screen, list: list)
-        #expect(guide.pointsUp)
+        let guide = PermissionGuidePlacement(settings: settings, visible: screen, list: list, pane: .accessibility)
+        #expect(guide.direction == .up)
         #expect(guide.frame.minX == settings.minX + list.minX)
         #expect(guide.frame.width == list.width)
-        #expect(guide.frame.maxY < settings.maxY - list.maxY)
+        #expect(guide.frame.maxY == settings.maxY - list.maxY - 1)
         #expect(screen.contains(guide.frame))
     }
 
     @Test func guideMovesAboveWhenTheListReachesTheBottomOfTheScreen() {
         let screen = CGRect(x: 0, y: 32, width: 960, height: 680)
         let list = CGRect(x: 252, y: 126, width: 468, height: 534)
-        let guide = PermissionGuidePlacement(settings: screen, visible: screen, list: list)
+        let guide = PermissionGuidePlacement(settings: screen, visible: screen, list: list, pane: .accessibility)
         #expect(screen.contains(guide.frame))
-        #expect(!guide.pointsUp)
+        #expect(guide.direction == .down)
         #expect(guide.frame.minY > screen.maxY - list.minY)
         #expect(guide.frame.width == list.width)
     }

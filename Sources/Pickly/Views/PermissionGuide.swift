@@ -2,25 +2,62 @@ import SwiftUI
 @preconcurrency import ApplicationServices
 
 struct PermissionGuidePlacement: Equatable {
-    static let arrowSpace: CGFloat = 32
+    enum Direction {
+        case up, down, left, right
+
+        var horizontal: Bool { self == .left || self == .right }
+        var angle: Double {
+            switch self {
+            case .up: 0
+            case .down: 180
+            case .left: -90
+            case .right: 90
+            }
+        }
+    }
+
+    static let arrowSpace: CGFloat = 29
+    var barWidth: CGFloat { frame.width - (direction.horizontal ? Self.arrowSpace : 0) }
     let frame: CGRect
-    let pointsUp: Bool
+    let direction: Direction
 
     // The list rect is relative to the top-left of the Settings window.
-    // Before permission is granted, use the standard sidebar and content insets.
-    init(settings: CGRect, visible: CGRect, list: CGRect? = nil) {
+    init(settings: CGRect, visible: CGRect, list: CGRect? = nil, pane: ControlSettings = .current) {
         let sidebar = min(232, floor(settings.width * 0.36))
         let contentWidth = settings.width - sidebar
         let defaultWidth = min(660, contentWidth - 40)
+        // The estimated list height sets the arrow level, never the side clearance.
+        let estimatedHeight: CGFloat = pane == .appProtection ? 368 : 417
         let list = list ?? CGRect(x: sidebar + (contentWidth - defaultWidth) / 2, y: 126,
-                                  width: defaultWidth, height: min(417, max(0, settings.height - 146)))
+                                  width: defaultWidth, height: min(estimatedHeight, max(0, settings.height - 146)))
         let width = min(list.width, visible.width)
-        let height = PermissionGuideBar.height + Self.arrowSpace
-        let below = settings.maxY - list.maxY - 4 - height
-        let above = settings.maxY - list.minY + 4
-        pointsUp = below >= visible.minY
         let x = settings.minX + list.minX
-        let y = pointsUp ? below : above
+        if pane == .appProtection {
+            // Row count is unavailable before consent. Stay outside Settings
+            // so changing the height of the list cannot cover its controls.
+            let gap: CGFloat = 6
+            let minWidth = 256 + Self.arrowSpace
+            let right = visible.maxX - settings.maxX - gap
+            let left = settings.minX - visible.minX - gap
+            if max(left, right) >= minWidth {
+                let onRight = right >= minWidth
+                let panelWidth = min(max(minWidth, width + Self.arrowSpace), onRight ? right : left)
+                let panelHeight = PermissionGuideBar.height
+                let originX = onRight ? settings.maxX + gap : settings.minX - gap - panelWidth
+                let midY = settings.maxY - list.maxY + 12
+                direction = onRight ? .left : .right
+                let y = max(visible.minY, min(midY - panelHeight / 2, visible.maxY - panelHeight))
+                frame = CGRect(x: originX, y: y.rounded(), width: panelWidth, height: panelHeight)
+                return
+            }
+        }
+        // If neither side fits, use the header above the list. Keep the
+        // legacy drag source below its drop target whenever possible.
+        let height = PermissionGuideBar.height + Self.arrowSpace
+        let below = settings.maxY - list.maxY - 1 - height
+        let above = settings.maxY - list.minY + (pane == .appProtection ? 6 : 1)
+        direction = pane == .accessibility && below >= visible.minY ? .up : .down
+        let y = direction == .up ? below : above
         frame = CGRect(x: max(visible.minX, min(x, visible.maxX - width)).rounded(),
                        y: max(visible.minY, min(y, visible.maxY - height)).rounded(),
                        width: width, height: height)
@@ -207,11 +244,15 @@ final class PermissionGuide {
             guard let screen = NSScreen.screens.max(by: {
                 $0.frame.intersection(frame).area < $1.frame.intersection(frame).area
             }) else { return nil }
-            return PermissionGuidePlacement(settings: frame, visible: screen.visibleFrame, list: measurement?.list)
+            let guide = PermissionGuidePlacement(settings: frame, visible: screen.visibleFrame, list: measurement?.list)
+            // A clipped window may have no visible header for the fallback.
+            if ControlSettings.current == .appProtection, guide.direction == .down,
+               guide.frame.minY < frame.maxY - (measurement?.list?.minY ?? 126) { return nil }
+            return guide
         }
-        // If the OS withholds window geometry, still show guidance without
-        // asking for any more permissions.
-        guard allowFallback, let screen = NSScreen.screens.first(where: {
+        // Do not place a panel over an unknown Add button. Only the legacy
+        // pane still needs a draggable app when window geometry is unavailable.
+        guard ControlSettings.current == .accessibility, allowFallback, let screen = NSScreen.screens.first(where: {
             $0.frame.contains(NSEvent.mouseLocation)
         }) ?? NSScreen.main else { return nil }
         let visible = screen.visibleFrame
@@ -222,7 +263,7 @@ final class PermissionGuide {
 
     private func show(placement: PermissionGuidePlacement, access: ControlAccess) {
         if let panel, let card = (panel.contentView as? NSHostingView<PermissionGuideCard>)?.rootView,
-           card.pointsUp == placement.pointsUp, card.width == placement.frame.width, card.access == access {
+           card.direction == placement.direction, card.width == placement.barWidth, card.access == access {
             panel.setFrame(placement.frame, display: true)
             return
         }
@@ -237,7 +278,7 @@ final class PermissionGuide {
         window.isOpaque = false
         window.hasShadow = true
         window.contentView = NSHostingView(rootView: PermissionGuideCard(
-            width: placement.frame.width, pointsUp: placement.pointsUp, access: access,
+            width: placement.barWidth, direction: placement.direction, access: access,
             close: { [weak self] in self?.dismiss() }
         ))
         window.setFrame(placement.frame, display: true)
@@ -253,7 +294,7 @@ private extension CGRect {
 struct PermissionGuideCard: View {
     var settings: ControlSettings = .current
     let width: CGFloat
-    let pointsUp: Bool
+    let direction: PermissionGuidePlacement.Direction
     let access: ControlAccess
     let close: () -> Void
 
@@ -269,8 +310,9 @@ struct PermissionGuideCard: View {
     var body: some View {
         let hint = step.hint(access: access, settings: settings, compact: width < 350)
         let bar = PermissionGuideBar(icon: NSApp.applicationIconImage, hint: hint, width: width)
-        VStack(spacing: 0) {
-            if pointsUp { arrow }
+        let layout = direction.horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            if direction == .up || direction == .left { arrow }
             ZStack {
                 if dragging {
                     RoundedRectangle(cornerRadius: 13)
@@ -296,7 +338,7 @@ struct PermissionGuideCard: View {
             .overlay(alignment: .trailing) {
                 if !dragging { closeButton }
             }
-            if !pointsUp { arrow }
+            if direction == .down || direction == .right { arrow }
         }
         .task(id: awaitingConfirmation) {
             guard awaitingConfirmation else { return }
@@ -320,8 +362,10 @@ struct PermissionGuideCard: View {
             path.stroke(.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
         }
         .frame(width: 24, height: PermissionGuidePlacement.arrowSpace)
-        .frame(width: width, alignment: step == .add ? .leading : .center)
-        .scaleEffect(y: pointsUp ? 1 : -1)
+        .rotationEffect(.degrees(direction.angle))
+        .frame(width: direction.horizontal ? PermissionGuidePlacement.arrowSpace : width,
+               height: direction.horizontal ? 24 : PermissionGuidePlacement.arrowSpace,
+               alignment: !direction.horizontal && step == .add ? .leading : .center)
         .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
