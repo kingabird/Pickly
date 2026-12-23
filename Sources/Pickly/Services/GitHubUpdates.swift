@@ -2,11 +2,13 @@ import Foundation
 
 struct GitHubUpdates: Sendable {
     enum Status: Equatable {
-        case upToDate, available(String, URL), unavailable
+        case upToDate, noRelease, unavailable
+        case available(String, page: URL, download: URL?)
     }
 
     private let repository: String
     private let current: [Int]
+    let releasesURL: URL
 
     init?(repository: String? = Bundle.main.object(forInfoDictionaryKey: "PicklyGitHubRepository") as? String,
           version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) {
@@ -16,7 +18,8 @@ struct GitHubUpdates: Sendable {
             !part.isEmpty && part != "." && part != ".." && part.allSatisfy {
                 $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0))
             }
-        }) else { return nil }
+        }), let releasesURL = URL(string: "https://github.com/\(repository)/releases") else { return nil }
+        self.releasesURL = releasesURL
         self.repository = repository
         self.current = current
     }
@@ -31,9 +34,26 @@ struct GitHubUpdates: Sendable {
     }
 
     private struct Release: Decodable {
+        struct Asset: Decodable {
+            let name: String
+        }
+
         let tag_name: String
         let draft: Bool
         let prerelease: Bool
+        let assets: [Asset]?
+
+        // Only link a single unambiguous universal DMG. Never follow URLs from the payload.
+        func installerName(version: String) -> String? {
+            let prefix = "Pickly-\(version)-"
+            let suffix = "-universal.dmg"
+            let matches = (assets ?? []).filter { asset in
+                guard asset.name.hasPrefix(prefix), asset.name.hasSuffix(suffix) else { return false }
+                let build = asset.name.dropFirst(prefix.count).dropLast(suffix.count)
+                return !build.isEmpty && build.first != "0" && build.allSatisfy { $0.isASCII && $0.isNumber }
+            }
+            return matches.count == 1 ? matches[0].name : nil
+        }
     }
 
     private static let session = URLSession(configuration: .ephemeral)
@@ -48,13 +68,19 @@ struct GitHubUpdates: Sendable {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Pickly", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await load(request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
+              let http = response as? HTTPURLResponse else { return .unavailable }
+        if http.statusCode == 404 { return .noRelease }
+        guard http.statusCode == 200,
               let release = try? JSONDecoder().decode(Release.self, from: data),
               !release.draft, !release.prerelease else { return .unavailable }
         let tag = release.tag_name
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        guard let latest = Self.numbers(version),
-              let page = URL(string: "https://github.com/\(repository)/releases/tag/\(tag)") else { return .unavailable }
-        return current.lexicographicallyPrecedes(latest) ? .available(version, page) : .upToDate
+        guard let latest = Self.numbers(version) else { return .unavailable }
+        guard current.lexicographicallyPrecedes(latest) else { return .upToDate }
+        let page = releasesURL.appending(path: "tag/\(tag)")
+        let download = release.installerName(version: version).map {
+            releasesURL.appending(path: "download/\(tag)/\($0)")
+        }
+        return .available(version, page: page, download: download)
     }
 }

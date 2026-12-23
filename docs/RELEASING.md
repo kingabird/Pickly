@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [更新日志](../CHANGELOG.md) · [第三方资源声明](../THIRD_PARTY_NOTICES.md)
 
-当前版本为 0.9.3（构建 4），尚未公开发布。新版交付文件应为 `Pickly.app` 和 `Pickly-版本-构建号-universal.dmg`。以下命令供维护者按阶段使用。上传 Apple 与公开发布是两次独立操作，分别确认后再执行。
+当前版本为 0.9.4（构建 1）。新版交付文件应为 `Pickly.app` 和 `Pickly-版本-构建号-universal.dmg`。以下命令供维护者按阶段使用。上传 Apple 与公开发布是两次独立操作，分别确认后再执行。
 
 ## 1. 确定发布内容
 
@@ -14,16 +14,16 @@
 
 ## 2. 配置版本和更新源
 
-下文以 0.9.3（构建 4）通用版为例，请在同一终端、仓库根目录执行。版本由两段或三段数字组成，构建号为正整数。未设置时默认值为 0.9.3 和 4。脚本兼容同名的旧 `POPBAR_` 参数，新前缀优先。
+下文以 0.9.4（构建 1）通用版为例，请在同一终端、仓库根目录执行。版本由两段或三段数字组成，构建号为正整数。未设置时默认值为 0.9.4 和 1。脚本兼容同名的旧 `POPBAR_` 参数，新前缀优先。
 
 ```bash
-export PICKLY_VERSION=0.9.3
-export PICKLY_BUILD_NUMBER=4
-export PICKLY_GITHUB_REPOSITORY=''
+export PICKLY_VERSION=0.9.4
+export PICKLY_BUILD_NUMBER=1
+export PICKLY_GITHUB_REPOSITORY=kingabird/Pickly
 security find-identity -v -p codesigning
 ```
 
-正式发行时可将 `PICKLY_GITHUB_REPOSITORY` 设为 `kingabird/Pickly` 后再构建。自行分发的分支请填写自己的仓库。空值表示关闭更新检查。只有手动点击才会请求 `https://api.github.com/repos/owner/repo/releases/latest`。正式标签使用 `v0.9.3` 或 `0.9.3`。应用忽略草稿和预发布版本，只比较版本号，单独增加构建号无法提醒升级。
+默认更新源为 `kingabird/Pickly`。自行分发的分支请填写自己的仓库。空值表示关闭更新检查。只有手动点击才会请求 `https://api.github.com/repos/owner/repo/releases/latest`。正式标签使用 `v0.9.4` 或 `0.9.4`。每个版本附加一个 `Pickly-版本-构建号-universal.dmg` 及其 `.sha256` 文件。找不到唯一匹配的 DMG 时，应用只提供发布页入口。应用忽略草稿和预发布版本，只比较版本号，单独增加构建号无法提醒升级。
 
 钥匙串需有带私钥的 Developer ID Application 签名身份。若存在多个身份，设置 `PICKLY_SIGNING_SHA1` 为目标证书的 40 位十六进制指纹。保持签名团队和应用标识一致。不要在文档、命令历史或仓库里保存凭据。
 

@@ -18,7 +18,29 @@ struct GitHubUpdatesTests {
             let data = Data(#"{"tag_name":"v0.10.0","draft":false,"prerelease":false,"html_url":"https://example.org/"}"#.utf8)
             return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        #expect(result == .available("0.10.0", URL(string:"https://github.com/example/Pickly/releases/tag/v0.10.0")!))
+        #expect(result == .available("0.10.0", page: URL(string:"https://github.com/example/Pickly/releases/tag/v0.10.0")!, download: nil))
+    }
+
+    @Test func onlyOffersMatchingUniversalInstallerFromConfiguredRepository() async throws {
+        let checker = try #require(GitHubUpdates(repository: "kingabird/Pickly", version: "0.9.3"))
+        let page = URL(string: "https://github.com/kingabird/Pickly/releases/tag/v0.9.4")!
+        let dmg = "Pickly-0.9.4-1-universal.dmg"
+        let download = URL(string: "https://github.com/kingabird/Pickly/releases/download/v0.9.4/\(dmg)")!
+        for (names, expected) in [
+            ([dmg + ".sha256", dmg], download as URL?),
+            (["Pickly-0.9.4-1-arm64.dmg", "Pickly-0.9.3-1-universal.dmg", dmg + ".sha256"], nil),
+            (["Pickly-0.9.4-../1-universal.dmg", "Pickly-0.9.4-0-universal.dmg"], nil),
+            ([dmg, "Pickly-0.9.4-2-universal.dmg"], nil)
+        ] {
+            let result = await checker.check { request in
+                let assets = names.map { ["name": $0, "browser_download_url": "https://example.org/unsafe"] }
+                let data = try JSONSerialization.data(withJSONObject: [
+                    "tag_name": "v0.9.4", "draft": false, "prerelease": false, "assets": assets
+                ])
+                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+            #expect(result == .available("0.9.4", page: page, download: expected))
+        }
     }
 
     @Test func failuresAndInvalidTagsDoNotClaimUpToDate() async throws {
@@ -27,7 +49,8 @@ struct GitHubUpdatesTests {
         #expect(offline == .unavailable)
         for (tag, code, preview, expected) in [
             ("v1.0.0", 200, false, GitHubUpdates.Status.upToDate), ("0.9.9", 200, false, .upToDate),
-            ("v1.1.0", 404, false, .unavailable), ("v1.1.0", 200, true, .unavailable),
+            ("v1.1.0", 404, false, .noRelease), ("v1.1.0", 200, true, .unavailable),
+            ("v1.1.0", 403, false, .unavailable), ("v1.1.0", 500, false, .unavailable),
             ("v1.1.0-beta", 200, false, .unavailable), ("../other", 200, false, .unavailable)
         ] {
             let status = await checker.check { request in

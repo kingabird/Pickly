@@ -52,7 +52,7 @@ echo "$work/Pickly.app"
 
 Swift 包、模块、可执行文件和应用目录使用 Pickly。为沿用原有偏好和签名身份，应用标识保留 `com.kingabird.PopBar`。DeepL 的钥匙串服务名仍为 `com.kingabird.PopBar.DeepL`。不要仅为修改显示名称而更换这两个值。签名来源或安装路径变化时，macOS 仍可能要求重新授权。
 
-构建参数统一使用 `PICKLY_` 前缀。未设置新变量时，脚本也读取对应的旧 `POPBAR_` 变量。若需明确关闭旧环境中的更新源，请设置 `PICKLY_GITHUB_REPOSITORY=''`。
+构建参数统一使用 `PICKLY_` 前缀。未设置新变量时，脚本也读取对应的旧 `POPBAR_` 变量。更新源默认为 `kingabird/Pickly`。如需关闭，请设置 `PICKLY_GITHUB_REPOSITORY=''`。
 
 ## 从一次选择到一次操作
 
@@ -74,7 +74,7 @@ Swift 包、模块、可执行文件和应用目录使用 Pickly。为沿用原�
 | 翻译方向、批次和进度 | `TranslationOptions.swift`、`TranslationLanguageDetector.swift`、`TranslationLayout.swift`、`TranslationJob.swift` | `TranslationLayoutTests`、`TranslationJobTests`，空行、长文和取消后换选 |
 | 翻译引擎及密钥 | `AppleTranslationService.swift`、`DeepLTranslationService.swift`、`DeepLKeychain.swift` | `DeepLConfigurationTests`，缺少语言包、无密钥和断网 |
 | 窗口与生命周期 | `TranslationHostView.swift`、`TranslationCardView.swift`、`TranslationWindowState.swift`、`OverlayCoordinator.swift` | `OverlayStateTests`、`AppLifecycleTests`，屏幕边缘、固定和缩放 |
-| 手动更新 | `GitHubUpdates.swift`、`UpdateCheckView.swift` | `GitHubUpdatesTests`，未配置、离线和无效标签 |
+| 手动更新 | `GitHubUpdates.swift`、`UpdateCheckView.swift` | `GitHubUpdatesTests`，未配置、离线、无效标签、版本比较和通用安装包选择 |
 
 ## 状态与隐私边界
 
