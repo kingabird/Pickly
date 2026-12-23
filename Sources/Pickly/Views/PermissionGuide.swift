@@ -1,14 +1,12 @@
 import SwiftUI
-@preconcurrency import ApplicationServices
 
 struct PermissionGuidePlacement: Equatable {
     enum Direction {
-        case up, down, left, right
+        case down, left, right
 
         var horizontal: Bool { self == .left || self == .right }
         var angle: Double {
             switch self {
-            case .up: 0
             case .down: 180
             case .left: -90
             case .right: 90
@@ -21,104 +19,52 @@ struct PermissionGuidePlacement: Equatable {
     let frame: CGRect
     let direction: Direction
 
-    // The list rect is relative to the top-left of the Settings window.
-    init(settings: CGRect, visible: CGRect, list: CGRect? = nil, pane: ControlSettings = .current) {
+    // The guide is only shown before consent. Use the Settings window bounds
+    // without querying the permission list or its rows.
+    init?(settings: CGRect, visible: CGRect, pane: ControlSettings = .current) {
+        let gap: CGFloat = 6
         let sidebar = min(232, floor(settings.width * 0.36))
         let contentWidth = settings.width - sidebar
-        let defaultWidth = min(660, contentWidth - 40)
-        // The estimated list height sets the arrow level, never the side clearance.
-        let estimatedHeight: CGFloat = pane == .appProtection ? 368 : 417
-        let list = list ?? CGRect(x: sidebar + (contentWidth - defaultWidth) / 2, y: 126,
-                                  width: defaultWidth, height: min(estimatedHeight, max(0, settings.height - 146)))
-        let width = min(list.width, visible.width)
-        let x = settings.minX + list.minX
-        if pane == .appProtection {
-            // Row count is unavailable before consent. Stay outside Settings
-            // so changing the height of the list cannot cover its controls.
-            let gap: CGFloat = 6
-            let minWidth = 256 + Self.arrowSpace
-            let right = visible.maxX - settings.maxX - gap
-            let left = settings.minX - visible.minX - gap
-            if max(left, right) >= minWidth {
-                let onRight = right >= minWidth
-                let panelWidth = min(max(minWidth, width + Self.arrowSpace), onRight ? right : left)
-                let panelHeight = PermissionGuideBar.height
-                let originX = onRight ? settings.maxX + gap : settings.minX - gap - panelWidth
-                let midY = settings.maxY - list.maxY + 12
-                direction = onRight ? .left : .right
-                let y = max(visible.minY, min(midY - panelHeight / 2, visible.maxY - panelHeight))
-                frame = CGRect(x: originX, y: y.rounded(), width: panelWidth, height: panelHeight)
-                return
-            }
+        let width = min(660, contentWidth - 40, visible.width)
+        let minimum: CGFloat = 256
+        guard width >= minimum, visible.height >= PermissionGuideBar.height else { return nil }
+        let right = visible.maxX - settings.maxX - gap
+        let left = settings.minX - visible.minX - gap
+        let required = minimum + Self.arrowSpace
+        if max(left, right) >= required {
+            let onRight = right >= required
+            let panelWidth = min(width + Self.arrowSpace, onRight ? right : left)
+            let panelHeight = PermissionGuideBar.height
+            let x = onRight ? settings.maxX + gap : settings.minX - gap - panelWidth
+            // Only the pointer height varies by pane. Neither panel overlaps Settings.
+            let level = min(pane == .appProtection ? 482 : 531, settings.height - 32)
+            let y = min(settings.maxY - level - panelHeight / 2, visible.maxY - panelHeight)
+            direction = onRight ? .left : .right
+            frame = CGRect(x: x, y: max(visible.minY, y).rounded(), width: panelWidth, height: panelHeight)
+            return
         }
-        // If neither side fits, use the header above the list. Keep the
-        // legacy drag source below its drop target whenever possible.
-        let height = PermissionGuideBar.height + Self.arrowSpace
-        let below = settings.maxY - list.maxY - 1 - height
-        let above = settings.maxY - list.minY + (pane == .appProtection ? 6 : 1)
-        direction = pane == .accessibility && below >= visible.minY ? .up : .down
-        let y = direction == .up ? below : above
-        frame = CGRect(x: max(visible.minX, min(x, visible.maxX - width)).rounded(),
-                       y: max(visible.minY, min(y, visible.maxY - height)).rounded(),
-                       width: width, height: height)
-    }
-}
 
-/// Only inspect layout when Settings is already accessible. Never request
-/// access, read a row's contents or enumerate the list of installed apps.
-private enum PermissionListGeometry {
-    static func measure(pid: pid_t, window: CGRect) -> CGRect? {
-        guard !AccessibilitySelectionReader().secureInputEnabled() else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.15)
-        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            AXUIElementCopyAttributeValue(element, name as CFString, &value)
-            return value
-        }
-        guard let main = attribute(app, kAXMainWindowAttribute),
-              CFGetTypeID(main) == AXUIElementGetTypeID() else { return nil }
-        // The container with the add button includes the bottom control strip.
-        // Visit layout containers only, stopping before any list or table rows.
-        let containers = [kAXGroupRole, kAXSplitGroupRole, kAXScrollAreaRole]
-        var stack = [main as! AXUIElement]
-        for _ in 0..<24 {
-            guard let element = stack.popLast() else { break }
-            guard let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] else { continue }
-            let parts = children.compactMap { child -> (AXUIElement, String)? in
-                guard let role = attribute(child, kAXRoleAttribute) as? String else { return nil }
-                return (child, role)
-            }
-            for (child, role) in parts where containers.contains(role) { stack.append(child) }
-            guard parts.contains(where: { $0.1 == kAXScrollAreaRole }),
-                  parts.filter({ $0.1 == kAXButtonRole || $0.1 == kAXMenuButtonRole }).count >= 2 else { continue }
-            var position = CGPoint.zero, size = CGSize.zero
-            guard let origin = attribute(element, kAXPositionAttribute), CFGetTypeID(origin) == AXValueGetTypeID(),
-                  let dimensions = attribute(element, kAXSizeAttribute), CFGetTypeID(dimensions) == AXValueGetTypeID(),
-                  AXValueGetValue(origin as! AXValue, .cgPoint, &position),
-                  AXValueGetValue(dimensions as! AXValue, .cgSize, &size),
-                  size.width >= 280, size.width <= window.width - 60,
-                  position.x >= window.minX + window.width * 0.2, position.y >= window.minY + 60,
-                  window.contains(CGRect(origin: position, size: size)) else { continue }
-            return CGRect(origin: position, size: size).offsetBy(dx: -window.minX, dy: -window.minY)
-        }
-        return nil
+        // If both sides are too narrow, use the header or skip the overlay.
+        let height = PermissionGuideBar.height + Self.arrowSpace
+        let headerBottom = settings.maxY - 126
+        let y = max(visible.minY, headerBottom + gap)
+        guard y + height <= visible.maxY else { return nil }
+        let x = settings.minX + sidebar + (contentWidth - width) / 2
+        direction = .down
+        frame = CGRect(x: max(visible.minX, min(x, visible.maxX - width)).rounded(),
+                       y: y.rounded(), width: width, height: height)
     }
 }
 
 enum PermissionGuideStep: Equatable {
-    case add, drag, confirm, manage, dismiss
+    case add, drag, confirm
 
-    static func next(from previous: ControlAccess, to current: ControlAccess,
-                     settings: ControlSettings = .current, acceptedDrop: Bool = false) -> Self {
-        if current == .denied {
-            if settings == .appProtection { return .add }
-            return acceptedDrop ? .confirm : .drag
-        }
-        return current != previous ? .dismiss : .manage
+    static func next(settings: ControlSettings, acceptedDrop: Bool = false) -> Self {
+        if settings == .appProtection { return .add }
+        return acceptedDrop ? .confirm : .drag
     }
 
-    func hint(access: ControlAccess, settings: ControlSettings, compact: Bool) -> String {
+    func hint(compact: Bool) -> String {
         switch self {
         case .add:
             return compact ? "点左下角「+」选 Pickly。\n若没有，点「选取 App…」。"
@@ -127,14 +73,6 @@ enum PermissionGuideStep: Equatable {
             return compact ? "将此条拖入列表，按提示授权。" : "将整条拖入辅助功能列表，再打开 Pickly 的开关。"
         case .confirm:
             return compact ? "请在系统提示中确认授权。" : "请在系统提示中确认授权，完成后此引导会自动收起。"
-        case .manage:
-            if settings == .accessibility { return "已获得辅助功能权限。" }
-            if compact { return "点 Pickly 旁的 ⓘ 管理权限。" }
-            return access == .limited
-                ? "已授权部分应用。点 Pickly 旁的 ⓘ 调整访问范围。"
-                : "已授权所有应用。点 Pickly 旁的 ⓘ 管理权限和实时活动。"
-        case .dismiss:
-            return ""
         }
     }
 }
@@ -144,16 +82,13 @@ final class PermissionGuide {
     static let shared = PermissionGuide()
     private var panel: NSPanel?
     private var tracking: Task<Void, Never>?
-    private var measurement: (size: CGSize, list: CGRect?, attempts: Int)?
 
     func present() {
         dismiss()
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-        let initialAccess = ControlPermission.scope
         tracking = Task { [weak self] in
             guard let self else { return }
             var previous: PermissionGuidePlacement?
-            var access = initialAccess
             var clicksAtPresentation: UInt32?
             // Opening System Settings can involve a cold launch and a Space change.
             for attempt in 0..<180 {
@@ -165,22 +100,18 @@ final class PermissionGuide {
                     }
                 } catch { return }
                 guard !Task.isCancelled else { return }
-                let target = await self.placement(allowFallback: attempt >= 5)
-                guard !Task.isCancelled else { return }
-                guard let placement = target else {
+                guard ControlPermission.scope == .denied else { break }
+                guard let placement = self.placement() else {
                     if previous == nil && attempt < 25 { continue }
                     break
                 }
-                let current = ControlPermission.scope
-                if PermissionGuideStep.next(from: access, to: current) == .dismiss { break }
-                if placement != previous || access != current {
-                    show(placement: placement, access: current)
+                if placement != previous {
+                    show(placement: placement)
                     // Ignore the opening click, then keep the same baseline across
                     // layout refreshes. A legacy mouse down may start a file drag.
                     if previous == nil, ControlSettings.current == .appProtection {
                         clicksAtPresentation = Self.leftClickCount()
                     }
-                    access = current
                     previous = placement
                 }
             }
@@ -212,10 +143,9 @@ final class PermissionGuide {
         tracking = nil
         panel?.orderOut(nil)
         panel = nil
-        measurement = nil
     }
 
-    private func placement(allowFallback: Bool) async -> PermissionGuidePlacement? {
+    private func placement() -> PermissionGuidePlacement? {
         guard let settings = NSWorkspace.shared.frontmostApplication,
               settings.bundleIdentifier == "com.apple.systempreferences",
               let top = NSScreen.screens.first?.frame.maxY else { return nil }
@@ -228,42 +158,18 @@ final class PermissionGuide {
                   let bounds = window[kCGWindowBounds as String] as? NSDictionary,
                   var frame = CGRect(dictionaryRepresentation: bounds),
                   frame.width > 460, frame.height > 320 else { continue }
-            // The list may appear later than the Settings window on a cold launch.
-            if measurement?.size != frame.size { measurement = (frame.size, nil, 0) }
-            if let sample = measurement, sample.list == nil, sample.attempts < 3,
-               ControlPermission.canControl(settings.bundleIdentifier) {
-                let pid = settings.processIdentifier
-                let window = frame
-                let list = await Task.detached(priority: .userInitiated) {
-                    PermissionListGeometry.measure(pid: pid, window: window)
-                }.value
-                guard !Task.isCancelled, settings.isActive else { return nil }
-                measurement = (window.size, list, sample.attempts + 1)
-            }
             frame.origin.y = top - frame.maxY
             guard let screen = NSScreen.screens.max(by: {
                 $0.frame.intersection(frame).area < $1.frame.intersection(frame).area
             }) else { return nil }
-            let guide = PermissionGuidePlacement(settings: frame, visible: screen.visibleFrame, list: measurement?.list)
-            // A clipped window may have no visible header for the fallback.
-            if ControlSettings.current == .appProtection, guide.direction == .down,
-               guide.frame.minY < frame.maxY - (measurement?.list?.minY ?? 126) { return nil }
-            return guide
+            return PermissionGuidePlacement(settings: frame, visible: screen.visibleFrame)
         }
-        // Do not place a panel over an unknown Add button. Only the legacy
-        // pane still needs a draggable app when window geometry is unavailable.
-        guard ControlSettings.current == .accessibility, allowFallback, let screen = NSScreen.screens.first(where: {
-            $0.frame.contains(NSEvent.mouseLocation)
-        }) ?? NSScreen.main else { return nil }
-        let visible = screen.visibleFrame
-        let width = min(740, visible.width), height = min(648, visible.height)
-        let centered = CGRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height)
-        return PermissionGuidePlacement(settings: centered, visible: visible)
+        return nil
     }
 
-    private func show(placement: PermissionGuidePlacement, access: ControlAccess) {
+    private func show(placement: PermissionGuidePlacement) {
         if let panel, let card = (panel.contentView as? NSHostingView<PermissionGuideCard>)?.rootView,
-           card.direction == placement.direction, card.width == placement.barWidth, card.access == access {
+           card.direction == placement.direction, card.width == placement.barWidth {
             panel.setFrame(placement.frame, display: true)
             return
         }
@@ -278,7 +184,7 @@ final class PermissionGuide {
         window.isOpaque = false
         window.hasShadow = true
         window.contentView = NSHostingView(rootView: PermissionGuideCard(
-            width: placement.barWidth, direction: placement.direction, access: access,
+            width: placement.barWidth, direction: placement.direction,
             close: { [weak self] in self?.dismiss() }
         ))
         window.setFrame(placement.frame, display: true)
@@ -295,7 +201,6 @@ struct PermissionGuideCard: View {
     var settings: ControlSettings = .current
     let width: CGFloat
     let direction: PermissionGuidePlacement.Direction
-    let access: ControlAccess
     let close: () -> Void
 
     @Environment(\.colorScheme) private var scheme
@@ -304,15 +209,15 @@ struct PermissionGuideCard: View {
     @State private var awaitingConfirmation = false
 
     private var step: PermissionGuideStep {
-        .next(from: access, to: access, settings: settings, acceptedDrop: awaitingConfirmation)
+        .next(settings: settings, acceptedDrop: awaitingConfirmation)
     }
 
     var body: some View {
-        let hint = step.hint(access: access, settings: settings, compact: width < 350)
+        let hint = step.hint(compact: width < 350)
         let bar = PermissionGuideBar(icon: NSApp.applicationIconImage, hint: hint, width: width)
         let layout = direction.horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            if direction == .up || direction == .left { arrow }
+            if direction == .left { arrow }
             ZStack {
                 if dragging {
                     RoundedRectangle(cornerRadius: 13)

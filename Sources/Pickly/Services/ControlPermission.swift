@@ -51,9 +51,14 @@ enum ControlSettings {
     // privacy overview, then the Settings app if the system rejects the URL.
     @MainActor
     static func open() {
-        if open(using: { NSWorkspace.shared.open($0) }) {
-            PermissionGuide.shared.present()
-        }
+        open(access: ControlPermission.scope, using: { NSWorkspace.shared.open($0) },
+             showGuide: PermissionGuide.shared.present)
+    }
+
+    @MainActor
+    static func open(access: ControlAccess, using openURL: (URL) -> Bool, showGuide: () -> Void) {
+        let openedPane = open(using: openURL)
+        if openedPane && access == .denied { showGuide() }
     }
 
     @MainActor

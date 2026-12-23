@@ -6,10 +6,10 @@ import Testing
 struct PermissionGuideTests {
     @Test func protectionPaneUsesAddMenuEvenAfterADrop() {
         for accepted in [false, true] {
-            let step = PermissionGuideStep.next(from: .denied, to: .denied, settings: .appProtection, acceptedDrop: accepted)
+            let step = PermissionGuideStep.next(settings: .appProtection, acceptedDrop: accepted)
             #expect(step == .add)
             for compact in [false, true] {
-                let hint = step.hint(access: .denied, settings: .appProtection, compact: compact)
+                let hint = step.hint(compact: compact)
                 #expect(hint.contains("左下角") && hint.contains("「+」") && hint.contains("Pickly"))
                 #expect(!hint.contains("拖"))
                 #expect(hint.contains("选取 App"))
@@ -35,102 +35,70 @@ struct PermissionGuideTests {
     }
 
     @Test func legacyPaneStillAllowsDragAndWaitsForConfirmation() {
-        #expect(PermissionGuideStep.next(from: .denied, to: .denied, settings: .accessibility) == .drag)
-        #expect(PermissionGuideStep.next(from: .denied, to: .denied, settings: .accessibility, acceptedDrop: true) == .confirm)
+        #expect(PermissionGuideStep.next(settings: .accessibility) == .drag)
+        #expect(PermissionGuideStep.next(settings: .accessibility, acceptedDrop: true) == .confirm)
+    }
+
+    @Test(arguments: [ControlAccess.denied, .limited, .full])
+    func settingsOpenForEveryoneButOnlyDeniedAccessShowsGuide(_ access: ControlAccess) {
+        var opened = 0
+        var guides = 0
+        ControlSettings.open(access: access, using: { _ in
+            opened += 1
+            return true
+        }, showGuide: { guides += 1 })
+        #expect(opened == 1)
+        #expect(guides == (access == .denied ? 1 : 0))
+    }
+
+    @Test func privacyOverviewDoesNotShowGuide() {
+        var opened = 0
+        ControlSettings.open(access: .denied, using: { _ in
+            opened += 1
+            return opened == 2
+        }, showGuide: { Issue.record("No guide on a fallback settings page") })
+        #expect(opened == 2)
     }
 
     @Test(arguments: [ControlSettings.appProtection, .accessibility])
-    func dismissesWhenAccessIsGrantedAndOffersManagementOnReopen(_ settings: ControlSettings) {
-        for granted in [ControlAccess.limited, .full] {
-            #expect(PermissionGuideStep.next(from: .denied, to: granted, settings: settings) == .dismiss)
-            #expect(PermissionGuideStep.next(from: granted, to: granted, settings: settings) == .manage)
-            let revoked = PermissionGuideStep.next(from: granted, to: .denied, settings: settings)
-            #expect(revoked == (settings == .appProtection ? .add : .drag))
-        }
-    }
-
-    @Test func dragSourceIsInstalledOnlyForLegacyAuthorization() {
+    func onlyLegacySideGuideCanDrag(_ pane: ControlSettings) throws {
         _ = NSApplication.shared
         func hasDragSource(_ view: NSView) -> Bool {
             view is AppFileDragView || view.subviews.contains { hasDragSource($0) }
         }
-        for pane in [ControlSettings.appProtection, .accessibility] {
-            for access in [ControlAccess.denied, .full] {
-                let card = PermissionGuideCard(settings: pane, width: 468, direction: .up, access: access, close: {})
-                let host = NSHostingView(rootView: card)
-                let height = PermissionGuideBar.height + PermissionGuidePlacement.arrowSpace
-                let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: card.width, height: height),
-                                      styleMask: .borderless, backing: .buffered, defer: false)
-                window.contentView = host
-                host.layoutSubtreeIfNeeded()
-                #expect(hasDragSource(host) == (pane == .accessibility && access == .denied))
-            }
-        }
-    }
-
-    @Test func legacyGuideStillUsesTheFullWidthBeforeAuthorization() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let settings = CGRect(x: 120, y: 100, width: 740, height: 648)
-        let guide = PermissionGuidePlacement(settings: settings, visible: screen, pane: .accessibility)
-        #expect(guide.direction == .up)
-        #expect(guide.frame.minX == settings.minX + 252)
-        #expect(guide.frame.width == 468)
-        let listBottom = settings.maxY - 543
-        #expect(guide.frame.maxY == listBottom - 1)
-        #expect(guide.frame.minY + PermissionGuideBar.height == listBottom - 30)
-        #expect(settings.contains(guide.frame))
+        let guide = try #require(PermissionGuidePlacement(settings: settings, visible: screen, pane: pane))
+        let card = PermissionGuideCard(settings: pane, width: guide.barWidth, direction: guide.direction, close: {})
+        let host = NSHostingView(rootView: card)
+        let window = NSWindow(contentRect: guide.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize == guide.frame.size)
+        #expect(hasDragSource(host) == (pane == .accessibility))
+        #expect(guide.frame.minX > settings.maxX)
     }
 
-    @Test(arguments: [CGFloat(199), 889, 890, 1175, 1500])
-    func protectionGuideStaysOutsideSettingsAndPrefersTheRight(_ windowX: CGFloat) {
+    @Test(arguments: [ControlSettings.appProtection, .accessibility], [CGFloat(199), 889, 890, 1175, 1500])
+    func guideStaysOutsideSettingsAndPrefersTheRight(_ pane: ControlSettings, _ windowX: CGFloat) throws {
         let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
         let settings = CGRect(x: windowX, y: 139, width: 740, height: 797)
-        let guide = PermissionGuidePlacement(settings: settings, visible: screen, pane: .appProtection)
+        let guide = try #require(PermissionGuidePlacement(settings: settings, visible: screen, pane: pane))
         #expect(screen.contains(guide.frame))
         #expect(!settings.intersects(guide.frame))
         #expect(guide.direction == (windowX <= 889 ? .left : .right))
         #expect(guide.barWidth >= 256)
     }
 
-    @Test(arguments: [367.5, 416.5])
-    func protectionGuideAlignsWithMeasuredControlsWithoutCoveringTheList(_ listHeight: CGFloat) {
-        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-        let settings = CGRect(x: 199, y: 139, width: 740, height: 797)
-        let list = CGRect(x: 252, y: 126, width: 468, height: listHeight)
-        let guide = PermissionGuidePlacement(settings: settings, visible: screen, list: list, pane: .appProtection)
-        #expect(guide.direction == .left)
-        #expect(guide.frame.minX > settings.maxX)
-        #expect(abs(guide.frame.midY - (settings.maxY - list.maxY + 12)) <= 0.5)
-    }
-
-    @Test func protectionGuideUsesHeaderWhenNeitherSideFits() {
+    @Test(arguments: [ControlSettings.appProtection, .accessibility])
+    func narrowDisplaysUseHeaderOrSkipGuide(_ pane: ControlSettings) throws {
         let screen = CGRect(x: -960, y: 32, width: 960, height: 680)
-        let guide = PermissionGuidePlacement(settings: screen, visible: screen, pane: .appProtection)
+        let guide = try #require(PermissionGuidePlacement(settings: screen, visible: screen, pane: pane))
         #expect(guide.direction == .down)
         #expect(screen.contains(guide.frame))
         #expect(guide.frame.minY > screen.maxY - 126)
-    }
-
-    @Test func guideMatchesMeasuredListOnAnExternalDisplay() {
-        let screen = CGRect(x: -1500, y: 200, width: 1500, height: 920)
-        let settings = CGRect(x: -1350, y: 300, width: 830, height: 700)
-        let list = CGRect(x: 260, y: 126, width: 550, height: 295)
-        let guide = PermissionGuidePlacement(settings: settings, visible: screen, list: list, pane: .accessibility)
-        #expect(guide.direction == .up)
-        #expect(guide.frame.minX == settings.minX + list.minX)
-        #expect(guide.frame.width == list.width)
-        #expect(guide.frame.maxY == settings.maxY - list.maxY - 1)
-        #expect(screen.contains(guide.frame))
-    }
-
-    @Test func guideMovesAboveWhenTheListReachesTheBottomOfTheScreen() {
-        let screen = CGRect(x: 0, y: 32, width: 960, height: 680)
-        let list = CGRect(x: 252, y: 126, width: 468, height: 534)
-        let guide = PermissionGuidePlacement(settings: screen, visible: screen, list: list, pane: .accessibility)
-        #expect(screen.contains(guide.frame))
-        #expect(guide.direction == .down)
-        #expect(guide.frame.minY > screen.maxY - list.minY)
-        #expect(guide.frame.width == list.width)
+        let clipped = screen.offsetBy(dx: 0, dy: 100)
+        #expect(PermissionGuidePlacement(settings: clipped, visible: screen, pane: pane) == nil)
     }
 
     @Test(arguments: [CGPoint(x: 10, y: 13), CGPoint(x: 97, y: 18), CGPoint(x: 420, y: 45)])

@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [更新日志](../CHANGELOG.md) · [第三方资源声明](../THIRD_PARTY_NOTICES.md)
 
-当前版本为 0.9.3（构建 3），尚未公开发布。保留已公证的 0.9.3（构建 1）通用安装包供回退。旧 PopBar 测试包仅用于留档。新版交付文件应为 `Pickly.app` 和 `Pickly-版本-构建号-universal.dmg`。以下命令供维护者按阶段使用。上传 Apple 与公开发布是两次独立操作，分别确认后再执行。
+当前版本为 0.9.3（构建 4），尚未公开发布。新版交付文件应为 `Pickly.app` 和 `Pickly-版本-构建号-universal.dmg`。以下命令供维护者按阶段使用。上传 Apple 与公开发布是两次独立操作，分别确认后再执行。
 
 ## 1. 确定发布内容
 
@@ -14,11 +14,11 @@
 
 ## 2. 配置版本和更新源
 
-下文以 0.9.3（构建 3）通用版为例，请在同一终端、仓库根目录执行。版本由两段或三段数字组成，构建号为正整数。未设置时默认值为 0.9.3 和 3。脚本兼容同名的旧 `POPBAR_` 参数，新前缀优先。
+下文以 0.9.3（构建 4）通用版为例，请在同一终端、仓库根目录执行。版本由两段或三段数字组成，构建号为正整数。未设置时默认值为 0.9.3 和 4。脚本兼容同名的旧 `POPBAR_` 参数，新前缀优先。
 
 ```bash
 export PICKLY_VERSION=0.9.3
-export PICKLY_BUILD_NUMBER=3
+export PICKLY_BUILD_NUMBER=4
 export PICKLY_GITHUB_REPOSITORY=''
 security find-identity -v -p codesigning
 ```
